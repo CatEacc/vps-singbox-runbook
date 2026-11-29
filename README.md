@@ -86,6 +86,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 - **零泄露 `Fake-IP` DNS**：国内域名走 `dns-direct`（阿里 DoH），海外走 `dns-fakeip` + `dns-remote`（CF DoH），`strategy: "ipv4_only"` 杜绝脏 IPv6 污染住宅画像；
 - **`detour` 链式中转家宽**：`Residential-ISP-Landing`（SS-2022）通过 `"detour": "🚀 前置优化机"` 经由前置优化机连入，AI（OpenAI / Claude / Gemini）与流媒体（Netflix / TikTok）精准走纯净家宽出口；
 - **安全回环监听**：本地混合代理仅监听 `127.0.0.1:7890`，绝不向公网暴露端口。
+- **多客户端原生导出**：脚本部署完成后自动输出通用 `vless://` / `hysteria2://` 链接与二维码，同时附带 **Clash / Mihomo 单行配置** 与 **iOS Loon 原生节点配置**（内置 `tls-profile=chrome147` 现代后量子指纹 `X25519MLKEM768`，贴入 `[Proxy]` 即用）。
 
 ---
 
