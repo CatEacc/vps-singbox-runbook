@@ -738,6 +738,21 @@ case "$MODE" in
     3)
         read -rp "$(printf "  ${YELLOW}请输入 Hysteria 2 本地 UDP 监听端口 (回车默认 8443 错开 TCP 443，也可填 443): ${R}")" LISTEN_PORT
         LISTEN_PORT=$(validate_port "${LISTEN_PORT:-8443}" 8443)
+        HY2_SNI_DEFAULT=$(python3 -c "import json,os; p='/etc/sing-box/config.json'; d=json.load(open(p)) if os.path.exists(p) else {}; print(next(((i.get('tls',{}).get('reality',{}).get('handshake',{}).get('server') or i.get('tls',{}).get('server_name') or '') for i in d.get('inbounds',[]) if i.get('type')=='vless' and i.get('tls',{}).get('reality',{}).get('enabled')), ''))" 2>/dev/null || true)
+        if [ -n "$HY2_SNI_DEFAULT" ]; then
+            printf "  ${CYAN}提示：建议 Hysteria 2 伪装域名与本机 VLESS REALITY 保持一致（避免烂大街的 www.bing.com，同 IP 对外站点更统一）。${R}\n"
+            read -rp "$(printf "  ${YELLOW}请输入 Hysteria 2 伪装域名 / SNI (回车自动沿用本机 VLESS SNI: %s，也可自定义): ${R}" "$HY2_SNI_DEFAULT")" HY2_SNI_IN
+            HY2_SNI=$(clean_domain "${HY2_SNI_IN:-$HY2_SNI_DEFAULT}")
+        else
+            printf "  ${CYAN}提示：建议选用正规大站作为 Hysteria 2 伪装域名（避免烂大街的 www.bing.com；若后续再搭 VLESS 建议保持同一 SNI）。${R}\n"
+            read -rp "$(printf "  ${YELLOW}请输入 Hysteria 2 伪装域名 / SNI (回车默认 addons.mozilla.org，也可自定义): ${R}")" HY2_SNI_IN
+            HY2_SNI=$(clean_domain "${HY2_SNI_IN:-addons.mozilla.org}")
+        fi
+        if [[ ! "$HY2_SNI" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; then
+            printf "  ${ORANGE}-> [提示] 域名格式异常，自动回退 %s${R}\n" "${HY2_SNI_DEFAULT:-addons.mozilla.org}"
+            HY2_SNI="${HY2_SNI_DEFAULT:-addons.mozilla.org}"
+        fi
+        printf "  ${GREEN}-> 已选定 Hysteria 2 伪装 SNI:${R} ${WHITE}%s${R}\n" "$HY2_SNI"
         read -rp "$(printf "  ${YELLOW}是否为廉价高丢包线路开启 Brutal？(CN2/9929 精品线强烈选 n) [y/N]: ${R}")" HY2_BRUTAL
         HY2_BRUTAL="${HY2_BRUTAL:-n}"
         prompt_multi_clients "SB-Hy2"
@@ -815,7 +830,9 @@ else:
         elif t == 'hysteria2':
             raw_pwd = (inb.get('users') or [{}])[0].get('password', '')
             pwd = urllib.parse.quote(raw_pwd, safe='')
-            sni_hy = inb.get('tls', {}).get('server_name') or 'www.bing.com'
+            masq = inb.get('masquerade', '')
+            sni_from_masq = masq.split('://', 1)[1].split('/', 1)[0].strip() if isinstance(masq, str) and '://' in masq else ''
+            sni_hy = inb.get('tls', {}).get('server_name') or sni_from_masq or 'addons.mozilla.org'
             cert = inb.get('tls', {}).get('certificate_path', '/etc/sing-box/server.crt')
             fp = spki = ''
             if os.path.exists(cert):
@@ -827,12 +844,11 @@ else:
                     spki = base64.b64encode(hashlib.sha256(p2).digest()).decode()
                 except Exception:
                     pass
-            insec = '0' if fp else '1'
-            scv = 'false' if fp else 'true'
+            # 自签证书需 insecure=1 / skip-cert-verify: true 跳过 CA 链校验，同时保留 pinSHA256 / fingerprint 严格锁定指纹
             fp_part = f', fingerprint: "{fp}"' if fp else ''
-            hy_url = f"hysteria2://{pwd}@{uri_ip}:{port}?insecure={insec}&sni={sni_hy}&pinSHA256={fp}&mport=20000-50000#{urllib.parse.quote(tag)}"
+            hy_url = f"hysteria2://{pwd}@{uri_ip}:{port}?insecure=1&sni={sni_hy}&pinSHA256={fp}&mport=20000-50000#{urllib.parse.quote(tag)}"
             print(f"  [{tag}] {hy_url}")
-            print(f'    [Clash/Mihomo] - {{name: "{tag}", type: hysteria2, server: "{server_ip}", port: {port}, password: "{raw_pwd}", ports: "20000-50000", sni: "{sni_hy}"{fp_part}, skip-cert-verify: {scv}}}')
+            print(f'    [Clash/Mihomo] - {{name: "{tag}", type: hysteria2, server: "{server_ip}", port: {port}, password: "{raw_pwd}", ports: "20000-50000", sni: "{sni_hy}"{fp_part}, skip-cert-verify: true}}')
             print_qr(hy_url)
             if spki:
                 print(f"    (client.json certificate_public_key_sha256: {spki})")
@@ -1257,17 +1273,19 @@ if [ "$MODE" = "2" ]; then
 fi
 
 if [ "$MODE" = "3" ]; then
-    if [ ! -f /etc/sing-box/server.crt ] || [ ! -f /etc/sing-box/server.key ]; then
+    HY2_SNI="${HY2_SNI:-addons.mozilla.org}"
+    CUR_HY2_CN=$(openssl x509 -in /etc/sing-box/server.crt -noout -subject 2>/dev/null | sed -n 's/.*CN[[:space:]]*=[[:space:]]*\([^,/]*\).*/\1/p' || true)
+    if [ ! -f /etc/sing-box/server.crt ] || [ ! -f /etc/sing-box/server.key ] || [ "$CUR_HY2_CN" != "$HY2_SNI" ]; then
         openssl ecparam -genkey -name prime256v1 -out /etc/sing-box/server.key
         openssl req -new -x509 -days 3650 -key /etc/sing-box/server.key -out /etc/sing-box/server.crt \
-          -subj "/CN=www.bing.com" -addext "subjectAltName=DNS:www.bing.com" 2>/dev/null
+          -subj "/CN=${HY2_SNI}" -addext "subjectAltName=DNS:${HY2_SNI}" 2>/dev/null
     fi
     chmod 644 /etc/sing-box/server.crt && chmod 600 /etc/sing-box/server.key
 fi
 
 echo "[4/4] 生成 sing-box v${SB_VERSION} 零弃用配置并启动服务..."
 install -m 600 /dev/null /tmp/sb_result.txt
-MODE="$MODE" SUBMODE="$SUBMODE" LISTEN_PORT="$LISTEN_PORT" REALITY_SNI="$REALITY_SNI" \
+MODE="$MODE" SUBMODE="$SUBMODE" LISTEN_PORT="$LISTEN_PORT" REALITY_SNI="$REALITY_SNI" HY2_SNI="${HY2_SNI:-addons.mozilla.org}" \
 CF_DOMAIN="$CF_DOMAIN" HY2_BRUTAL="$HY2_BRUTAL" SERVER_IP="$SERVER_IP" \
 ENABLE_RELAY="$ENABLE_RELAY" RES_PROTO="${RES_PROTO:-ss}" RES_IP="$RES_IP" RES_PORT="$RES_PORT" RES_USER="${RES_USER:-}" RES_SS_PASS="$RES_SS_PASS" \
 NODE_PREFIX="${NODE_PREFIX:-}" CLIENT_COUNT="${CLIENT_COUNT:-1}" CLIENT_REMARKS="${CLIENT_REMARKS:-}" \
@@ -1279,6 +1297,7 @@ mode = os.environ['MODE']
 submode = os.environ['SUBMODE']
 port = int(os.environ['LISTEN_PORT'])
 sni = os.environ['REALITY_SNI']
+hy2_sni = (os.environ.get('HY2_SNI') or 'addons.mozilla.org').strip()
 cf_domain = os.environ['CF_DOMAIN']
 hy2_brutal = os.environ['HY2_BRUTAL'].lower() == 'y'
 server_ip = os.environ['SERVER_IP']
@@ -1533,24 +1552,24 @@ elif mode == '3':
             "ignore_client_bandwidth": (not hy2_brutal),
             "tls": {
                 "enabled": True,
+                "server_name": hy2_sni,
                 "certificate_path": "/etc/sing-box/server.crt",
                 "key_path": "/etc/sing-box/server.key"
             },
-            "masquerade": "https://www.bing.com/"
+            "masquerade": f"https://{hy2_sni}/"
         }
         if hy2_brutal:
             hy2_inb["up_mbps"] = 500
             hy2_inb["down_mbps"] = 100
         inbounds.append(hy2_inb)
     print("RESULT_TYPE=LINK")
-    insec = '0' if fp else '1'
-    scv = 'false' if fp else 'true'
+    # 自签证书需 insecure=1 / skip-cert-verify: true 跳过 CA 链校验，同时保留 pinSHA256 / fingerprint 严格锁定指纹
     fp_part = f', fingerprint: "{fp}"' if fp else ''
     for uo in new_users:
-        lnk = f"hysteria2://{uo['password']}@{uri_ip}:{port}?insecure={insec}&sni=www.bing.com&pinSHA256={fp}&mport=20000-50000#{urllib.parse.quote(uo['name'])}"
+        lnk = f"hysteria2://{uo['password']}@{uri_ip}:{port}?insecure=1&sni={hy2_sni}&pinSHA256={fp}&mport=20000-50000#{urllib.parse.quote(uo['name'])}"
         share_items.append((uo['name'], lnk))
         safe_nm = uo['name'].replace('"', '\\"')
-        print(f'CLASH_YAML_ITEM={uo["name"]}|- {{name: "{safe_nm}", type: hysteria2, server: "{server_ip}", port: {port}, password: "{uo["password"]}", ports: "20000-50000", sni: "www.bing.com"{fp_part}, skip-cert-verify: {scv}}}')
+        print(f'CLASH_YAML_ITEM={uo["name"]}|- {{name: "{safe_nm}", type: hysteria2, server: "{server_ip}", port: {port}, password: "{uo["password"]}", ports: "20000-50000", sni: "{hy2_sni}"{fp_part}, skip-cert-verify: true}}')
     print(f"SPKI_SHA256={spki}")
 
 for _nm, _lnk in share_items:
