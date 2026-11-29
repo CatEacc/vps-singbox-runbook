@@ -24,6 +24,15 @@ if [ "$(id -u)" != "0" ]; then
     exit 1
 fi
 
+if ! command -v apt-get >/dev/null 2>&1; then
+    echo "[提示] 检测到当前系统不是 Debian / Ubuntu（未找到 apt-get），本脚本目前仅支持 Debian / Ubuntu (systemd)。"
+    if [ -f /etc/alpine-release ] || command -v apk >/dev/null 2>&1; then
+        echo "  -> 检测到 Alpine Linux，请改用原生支持 Alpine (OpenRC) 的 Xray 纯内核版 pure.sh："
+        echo "     bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-xray-runbook/main/pure.sh)"
+    fi
+    exit 1
+fi
+
 SERVER_IP=$(curl -4fsSm 4 https://api.ipify.org 2>/dev/null || curl -4fsSm 4 https://ipv4.icanhazip.com 2>/dev/null || curl -6fsSm 4 https://api64.ipify.org 2>/dev/null || echo "YOUR_SERVER_IP")
 SERVER_IP=$(printf "%s" "$SERVER_IP" | tr -d '[:space:]')
 [[ "$SERVER_IP" =~ ^[0-9a-fA-F.:]+$ ]] || SERVER_IP="YOUR_SERVER_IP"
@@ -1079,8 +1088,11 @@ systemctl enable --now chrony 2>/dev/null || true
 chronyc makestep >/dev/null 2>&1 || true
 timedatectl set-timezone Asia/Shanghai 2>/dev/null || true
 
+DISK_AVAIL_MB=$(df -Pm / 2>/dev/null | awk 'NR==2 {print $4}' || echo 0)
 if [ ! -f /swapfile ]; then
-    if fallocate -l 1G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=1024 status=none; then
+    if [ "${DISK_AVAIL_MB:-0}" -lt 1500 ]; then
+        echo "  [提示] 根目录剩余磁盘空间仅 ${DISK_AVAIL_MB:-0}MB (< 1500MB)，已自动跳过 1GB Swap 创建以防撑爆极小盘。"
+    elif fallocate -l 1G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=1024 status=none; then
         chmod 600 /swapfile
         mkswap /swapfile >/dev/null 2>&1 || true
         if ! swapon /swapfile 2>/dev/null; then
