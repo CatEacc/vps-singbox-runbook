@@ -49,7 +49,7 @@ WHITE="${ESC}[1;97m"
 DIM="${ESC}[38;5;245m"
 
 SCRIPT_VER=$(curl -fsSm 2 https://api.github.com/repos/CatEacc/vps-singbox-runbook/releases/latest 2>/dev/null | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | cut -d'"' -f4 || true)
-SCRIPT_VER="${SCRIPT_VER:-v1.1.8}"
+SCRIPT_VER="${SCRIPT_VER:-v1.1.9}"
 
 print_cateacc_logo() {
     G1="${ESC}[38;5;46m"
@@ -1468,6 +1468,8 @@ elif mode == '1':
         share_items.append((uo['name'], lnk))
         safe_nm = uo['name'].replace('"', '\\"')
         print(f'CLASH_YAML_ITEM={uo["name"]}|- {{name: "{safe_nm}", type: vless, server: "{server_ip}", port: {port}, uuid: "{uo["uuid"]}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pub}", short-id: "{sid}"}}, client-fingerprint: chrome}}')
+        loon_nm = uo['name'].replace('=', '-').replace(',', '-')
+        print(f'LOON_ITEM={uo["name"]}|{loon_nm} = VLESS, {server_ip}, {port}, "{uo["uuid"]}", transport=tcp, flow=xtls-rprx-vision, public-key="{pub}", short-id={sid}, over-tls=true, sni={sni}, tls-profile=chrome147, udp=true')
 
 elif mode == '2':
     pre = node_prefix or "SB-CF-WS"
@@ -1811,6 +1813,13 @@ if [ -f /tmp/sb_result.txt ]; then
             [ -z "$_scy" ] && continue
             printf "  ${WHITE}%s${R}\n" "$_scy"
         done < <(grep "^CLASH_YAML_ITEM=" /tmp/sb_result.txt)
+    fi
+    if grep -q "^LOON_ITEM=" /tmp/sb_result.txt; then
+        printf "\n  ${CYAN}【Loon 原生节点配置（直接贴入 [Proxy]）】：${R}\n"
+        while IFS='|' read -r _slm _sly; do
+            [ -z "$_sly" ] && continue
+            printf "  ${WHITE}%s${R}\n" "$_sly"
+        done < <(grep "^LOON_ITEM=" /tmp/sb_result.txt)
     fi
     rm -f /tmp/sb_result.txt
 fi
