@@ -40,6 +40,29 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 
 ![CatEacc vps-singbox-runbook 终端菜单](https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox_menu.png)
 
+<details>
+<summary><b>系统不是 Debian / Ubuntu，或想重装干净系统？（第三方开源一键 DD 指引，仅限 KVM）</b></summary>
+
+若当前 VPS 为 CentOS / AlmaLinux / Rocky 或脏系统，可使用开源社区维护的 [`bin456789/reinstall`](https://github.com/bin456789/reinstall) 一键重装为干净的 **Debian 12**（最推荐）或 **Ubuntu 24.04**：
+
+> **重要提醒**：
+> 1. **仅限 KVM / 独立服务器**，LXC / OpenVZ 容器切勿运行 DD 脚本（请直接在商家面板重装系统）。
+> 2. **会清空整块硬盘所有数据**，操作前请确认无重要文件。
+> 3. 执行 `reboot` 后等待约 5–10 分钟，用 `root` 与你设置的新密码重新登录 SSH，再运行本仓库脚本。
+
+```bash
+# 1. 下载重装脚本
+curl -O https://raw.githubusercontent.com/bin456789/reinstall/main/reinstall.sh || wget -O reinstall.sh $_
+
+# 2. 重装成 Debian 12（最推荐，把 你的新密码 换成强密码）
+bash reinstall.sh debian 12 --password '你的新密码' && reboot
+
+# 或重装成 Ubuntu 24.04
+bash reinstall.sh ubuntu 24.04 --password '你的新密码' && reboot
+```
+
+</details>
+
 * **方案 1：`VLESS + REALITY + Vision`**（回车默认 `443` 可自选端口，支持**同端口批量多客户 1-50、自定义命名、已有端口安全追加**；内置 **9 大地区 100% 纯本土 X25519 SNI 自动测速 + 实时四重复检**；支持自建 `SS-2022` 家宽落地及**第三方 SOCKS5 / HTTP 静态住宅代理按 `auth_user` 精准分流**）
 * **方案 2：`Cloudflare CDN 优选`**（`VLESS + WS + TLS`，默认 `2053`，内置 6 选 1 实测优选入口并自动输出免改加速链接与二维码）
 * **方案 3：`Hysteria 2 + 20000-50000 端口跳跃`**（默认 `UDP 8443`，**单进程原生直通后端家宽**，伪装域名自动沿用本机 VLESS REALITY SNI 且支持自定义，自签证书默认输出 `insecure=1` + `pinSHA256` 与 SPKI 公钥锁定防 MITM）
