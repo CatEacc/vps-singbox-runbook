@@ -1633,19 +1633,12 @@ rule_sets = [{
     "http_client": "direct-http"
 }]
 
-# 本机直连流量：先放行 geosite-google 防误杀 Google Play，再执行 resolve 触发私网/回国 IP 强校验（sing-box v1.11+ 必配）
+# 本机直连流量：仅放行 Google Play 下载域防误杀（不放行整包 geosite-google，避免手工加落地时截胡 STUN/Google），再执行 resolve 触发私网/回国 IP 强校验（sing-box v1.11+ 必配）
 if has_direct_inb or not relay_rules:
-    rules.append({"rule_set": "geosite-google", "action": "route", "outbound": "direct"})
+    rules.append({"domain_suffix": ["dl.google.com", "gvt1.com", "gvt2.com"], "action": "route", "outbound": "direct"})
     rules.append({"action": "resolve", "strategy": "ipv4_only"})
     rules.append({"ip_is_private": True, "action": "reject"})
     rules.append({"rule_set": "geoip-cn", "action": "reject"})
-    rule_sets.append({
-        "type": "remote",
-        "tag": "geosite-google",
-        "format": "binary",
-        "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-google.srs",
-        "http_client": "direct-http"
-    })
 
 used_outs = {r.get('outbound') for r in rules if r.get('action') == 'route'} | {'direct'}
 outbounds = [o for o in outbounds if not o.get('tag', '').startswith('out-res') or o.get('tag') in used_outs]
