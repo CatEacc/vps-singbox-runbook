@@ -821,7 +821,7 @@ else:
                     pbk = 'DERIVE_FAILED'
                 link = f"vless://{u}@{uri_ip}:{port}?type=tcp&security=reality&pbk={pbk}&fp=chrome&sni={sni}&sid={sid}&flow=xtls-rprx-vision#{urllib.parse.quote(tag)}"
                 print(f"  [{tag}] {link}")
-                print(f'    [Clash/Mihomo] - {{name: "{tag}", type: vless, server: "{server_ip}", port: {port}, uuid: "{u}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pbk}", short-id: "{sid}"}}, client-fingerprint: chrome}}')
+                print(f'    [Clash/Mihomo] - {{name: "{tag}", type: vless, server: "{server_ip}", port: {port}, uuid: "{u}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pbk}", short-id: "{sid}", support-x25519mlkem768: true}}, client-fingerprint: chrome}}')
                 print_qr(link)
                 found += 1
             elif tls.get('enabled'):
@@ -1498,7 +1498,7 @@ elif mode == '1':
         lnk = f"vless://{uo['uuid']}@{uri_ip}:{port}?type=tcp&security=reality&pbk={pub}&fp=chrome&sni={sni}&sid={sid}&flow=xtls-rprx-vision#{urllib.parse.quote(uo['name'])}"
         share_items.append((uo['name'], lnk))
         safe_nm = uo['name'].replace('"', '\\"')
-        print(f'CLASH_YAML_ITEM={uo["name"]}|- {{name: "{safe_nm}", type: vless, server: "{server_ip}", port: {port}, uuid: "{uo["uuid"]}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pub}", short-id: "{sid}"}}, client-fingerprint: chrome}}')
+        print(f'CLASH_YAML_ITEM={uo["name"]}|- {{name: "{safe_nm}", type: vless, server: "{server_ip}", port: {port}, uuid: "{uo["uuid"]}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pub}", short-id: "{sid}", support-x25519mlkem768: true}}, client-fingerprint: chrome}}')
         loon_nm = uo['name'].replace('=', '-').replace(',', '-')
         print(f'LOON_ITEM={uo["name"]}|{loon_nm} = VLESS, {server_ip}, {port}, "{uo["uuid"]}", transport=tcp, flow=xtls-rprx-vision, public-key="{pub}", short-id={sid}, over-tls=true, sni={sni}, tls-profile=chrome147, udp=true')
 
