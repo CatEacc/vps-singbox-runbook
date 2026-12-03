@@ -781,7 +781,24 @@ case "$MODE" in
     5|links)
         echo ""
         command -v python3 >/dev/null 2>&1 || { echo "  [提示] 当前系统缺少 python3，请先执行 apt-get update && apt-get install -y python3"; exit 1; }
-        SERVER_IP="$SERVER_IP" python3 - << 'SBEXPPY'
+        SERVER_IPV6=$(curl -6fsSm 3 https://api6.ipify.org 2>/dev/null || curl -6fsSm 3 https://ipv6.icanhazip.com 2>/dev/null || true)
+        SERVER_IPV6=$(printf "%s" "$SERVER_IPV6" | tr -d '[:space:]')
+        if [[ ! "$SERVER_IPV6" =~ ^[0-9a-fA-F:]+$ ]] || [[ "$SERVER_IPV6" != *:* ]]; then
+            SERVER_IPV6=""
+        fi
+        EXPORT_V6="n"
+        if [ -n "$SERVER_IPV6" ] && [[ "$SERVER_IP" != *:* ]]; then
+            printf "  ${CYAN}检测到本机为 IPv4 + IPv6 双栈环境${R} (IPv4: ${SERVER_IP} | IPv6: ${SERVER_IPV6})\n"
+            printf "  ${YELLOW}[风险提示]${R} 多数机房 IPv6 段较脏且易绕路；使用 Claude / OpenAI 等 AI 时，\n"
+            printf "             若客户端未做好分流或未关本地 v6，极易暴露真实/机房 v6 触发风控封号。\n"
+            printf "             （本脚本服务端出站已锁死 IPv4，v6 仅建议作为 v4 被墙或校园网时的备用入口）\n"
+            printf "  ${GREEN}[1]${R} 仅导出 IPv4 节点（推荐默认 · 最稳防 AI 暴露）\n"
+            printf "  ${YELLOW}[2]${R} 双栈同端口导出（同时输出 IPv4 + IPv6 备用入口链接与 Clash YAML）\n"
+            read -rp "$(printf "  ${YELLOW}请选择导出方式 [1-2] (回车默认 1): ${R}")" _exp_v6_choice
+            [ "$_exp_v6_choice" = "2" ] && EXPORT_V6="y"
+            echo ""
+        fi
+        SERVER_IP="$SERVER_IP" SERVER_IPV6="$SERVER_IPV6" EXPORT_V6="$EXPORT_V6" python3 - << 'SBEXPPY'
 import json, os, base64, subprocess, urllib.parse, shutil
 
 def print_qr(url):
@@ -792,6 +809,8 @@ def print_qr(url):
             pass
 
 server_ip = os.environ.get('SERVER_IP', 'YOUR_SERVER_IP')
+server_ipv6 = os.environ.get('SERVER_IPV6', '').strip()
+export_v6 = (os.environ.get('EXPORT_V6', 'n').lower() == 'y' and bool(server_ipv6) and ':' not in server_ip)
 cfg_path = '/etc/sing-box/config.json'
 
 def x25519_pub(priv_b64):
@@ -828,6 +847,10 @@ else:
                 print(f"  [{tag}] {link}")
                 print(f'    [Clash/Mihomo] - {{name: "{tag}", type: vless, server: "{server_ip}", port: {port}, uuid: "{u}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pbk}", short-id: "{sid}", support-x25519mlkem768: true}}, client-fingerprint: chrome}}')
                 print_qr(link)
+                if export_v6:
+                    link_v6 = link.replace(f"@{uri_ip}:{port}?", f"@[{server_ipv6}]:{port}?", 1) + "-v6%E5%A4%87%E7%94%A8%E5%85%A5%E5%8F%A3"
+                    print(f"  [{tag}-v6备用入口] {link_v6}")
+                    print(f'    [Clash/Mihomo] - {{name: "{tag}-v6备用入口", type: vless, server: "{server_ipv6}", port: {port}, uuid: "{u}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pbk}", short-id: "{sid}", support-x25519mlkem768: true}}, client-fingerprint: chrome}}')
                 found += 1
             elif tls.get('enabled'):
                 host = tls.get('server_name', server_ip)
@@ -868,6 +891,10 @@ else:
             print(f"  [{tag}] {hy_url}")
             print(f'    [Clash/Mihomo] - {{name: "{tag}", type: hysteria2, server: "{server_ip}", port: {port}, password: "{raw_pwd}", ports: "20000-50000", sni: "{sni_hy}"{fp_part}{obfs_clash}, skip-cert-verify: true}}')
             print_qr(hy_url)
+            if export_v6:
+                hy_url_v6 = hy_url.replace(f"@{uri_ip}:{port}?", f"@[{server_ipv6}]:{port}?", 1) + "-v6%E5%A4%87%E7%94%A8%E5%85%A5%E5%8F%A3"
+                print(f"  [{tag}-v6备用入口] {hy_url_v6}")
+                print(f'    [Clash/Mihomo] - {{name: "{tag}-v6备用入口", type: hysteria2, server: "{server_ipv6}", port: {port}, password: "{raw_pwd}", ports: "20000-50000", sni: "{sni_hy}"{fp_part}{obfs_clash}, skip-cert-verify: true}}')
             if spki:
                 print(f"    (client.json certificate_public_key_sha256: {spki})")
             found += 1
