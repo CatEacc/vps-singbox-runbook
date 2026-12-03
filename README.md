@@ -18,10 +18,11 @@
   <a href="#二客户端开箱即用模板clientjson"><b>客户端模板</b></a> ·
   <a href="https://github.com/CatEacc/vps-xray-runbook">Xray 面板/纯内核版</a> ·
   <a href="https://github.com/CatEacc/vps-clash-runbook">Clash 客户端</a> ·
-  <a href="https://github.com/CatEacc/vps-linux-tuning">Linux 内核调优</a>
+  <a href="https://github.com/CatEacc/vps-linux-tuning">Linux 内核调优</a> ·
+  <a href="https://github.com/CatEacc/vps-ip-check">IP 体检与防泄漏规则</a>
 </p>
 
-<sub><b>sing-box v1.14.4 零弃用语法无面板单内核全栈脚本</b> — 常驻仅 ~20MB 内存，原生支持同端口 1-50 多客户、第三方 SOCKS5/HTTP 住宅代理按 <code>auth_user</code> 分流、9 大地区非 CF SNI 四重体检、CF 实测优选、Hy2 原生直通家宽（<code>pinSHA256</code> + SPKI 防 MITM）与 Clash/Mihomo YAML 一键导出</sub>
+<sub><b>sing-box v1.14.4 零弃用语法无面板单内核全栈脚本</b> — 常驻仅 ~20MB 内存，原生支持同端口 1-50 多客户、第三方 SOCKS5/HTTP 住宅代理按 <code>auth_user</code> 分流、9 大地区非 CF SNI 四重体检、CF 实测优选、Hy2 端口跳跃 + 可选 Salamander 混淆（<code>pinSHA256</code> + SPKI 防 MITM）与 Clash/Mihomo YAML 一键导出</sub>
 
 </div>
 
