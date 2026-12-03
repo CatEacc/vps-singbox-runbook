@@ -58,7 +58,7 @@ WHITE="${ESC}[1;97m"
 DIM="${ESC}[38;5;245m"
 
 SCRIPT_VER=$(curl -fsSm 2 https://api.github.com/repos/CatEacc/vps-singbox-runbook/releases/latest 2>/dev/null | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | cut -d'"' -f4 || true)
-SCRIPT_VER="${SCRIPT_VER:-v1.2.0}"
+SCRIPT_VER="${SCRIPT_VER:-v1.2.1}"
 
 print_cateacc_logo() {
     G1="${ESC}[38;5;123m"
@@ -146,7 +146,7 @@ if [ -z "$MODE" ]; then
     printf "      ${DIM}全客户端通吃，9 大地区纯本土 X25519 SNI 自动测速 + 选后实时四重复检${R}\n"
     printf "  ${GREEN}[2]${R} ${WHITE}Cloudflare CDN 优选${R} ${YELLOW}· VLESS + WS + TLS${R}\n"
     printf "      ${DIM}隐藏源站真实 IP、晚高峰兜底，回车默认 2053 可自选回源端口${R}\n"
-    printf "  ${GREEN}[3]${R} ${WHITE}Hysteria 2 + 端口跳跃${R} ${PINK}· UDP 20000-50000 · 单进程原生直通家宽${R}\n"
+    printf "  ${GREEN}[3]${R} ${WHITE}Hysteria 2 + 端口跳跃${R} ${PINK}· UDP 20000-50000 · 可选火蜥蜴混淆 / 直通家宽${R}\n"
     printf "      ${DIM}无需 SOCKS5 桥接省百兆内存，默认 UDP 8443 错开 TCP 443${R}\n"
     printf "  ${GREEN}[4]${R} ${WHITE}纯系统底层内核调优模式${R} ${ORANGE}· 零代理内核${R}\n"
     printf "      ${DIM}仅部署 BBR / 按内存分档缓冲 / 1GB Swap / MPTCP 防护 / 默认封 TCP 25 / Fail2ban${R}\n"
@@ -163,6 +163,7 @@ REALITY_SNI="addons.mozilla.org"
 CF_DOMAIN="cf.example.com"
 CF_OPT_HOST="www.visa.com.hk"
 HY2_BRUTAL="n"
+HY2_OBFS="n"
 ENABLE_RELAY="n"
 RES_IP=""
 RES_PORT=""
@@ -764,6 +765,9 @@ case "$MODE" in
         printf "  ${GREEN}-> 已选定 Hysteria 2 伪装 SNI:${R} ${WHITE}%s${R}\n" "$HY2_SNI"
         read -rp "$(printf "  ${YELLOW}是否为廉价高丢包线路开启 Brutal？(CN2/9929 精品线强烈选 n) [y/N]: ${R}")" HY2_BRUTAL
         HY2_BRUTAL="${HY2_BRUTAL:-n}"
+        printf "  ${CYAN}提示：标准 HTTP/3 (QUIC) + 端口跳跃已足够隐蔽；仅当确认当地运营商专门封禁 QUIC 握手时再开启火蜥蜴混淆（开启后变为随机乱码 UDP，部分宽带可能反而触发 UDP QoS 限速）。${R}\n"
+        read -rp "$(printf "  ${YELLOW}是否开启火蜥蜴混淆 (obfs: salamander)？(常规线路建议直接回车选 n) [y/N]: ${R}")" HY2_OBFS
+        HY2_OBFS="${HY2_OBFS:-n}"
         prompt_multi_clients "SB-Hy2"
         read -rp "$(printf "  ${YELLOW}是否给这批新客户绑定后端家宽 / 住宅代理落地？[y/N]: ${R}")" ENABLE_RELAY
         ENABLE_RELAY="${ENABLE_RELAY:-n}"
@@ -854,10 +858,14 @@ else:
                 except Exception:
                     pass
             # 自签证书需 insecure=1 / skip-cert-verify: true 跳过 CA 链校验，同时保留 pinSHA256 / fingerprint 严格锁定指纹
+            obfs_obj = inb.get('obfs') or {}
+            obfs_pwd = obfs_obj.get('password', '') if obfs_obj.get('type') == 'salamander' else ''
+            obfs_q = f"&obfs=salamander&obfs-password={urllib.parse.quote(obfs_pwd, safe='')}" if obfs_pwd else ''
+            obfs_clash = f', obfs: salamander, obfs-password: "{obfs_pwd}"' if obfs_pwd else ''
             fp_part = f', fingerprint: "{fp}"' if fp else ''
-            hy_url = f"hysteria2://{pwd}@{uri_ip}:{port}?insecure=1&sni={sni_hy}&pinSHA256={fp}&mport=20000-50000#{urllib.parse.quote(tag)}"
+            hy_url = f"hysteria2://{pwd}@{uri_ip}:{port}?insecure=1&sni={sni_hy}&pinSHA256={fp}&mport=20000-50000{obfs_q}#{urllib.parse.quote(tag)}"
             print(f"  [{tag}] {hy_url}")
-            print(f'    [Clash/Mihomo] - {{name: "{tag}", type: hysteria2, server: "{server_ip}", port: {port}, password: "{raw_pwd}", ports: "20000-50000", sni: "{sni_hy}"{fp_part}, skip-cert-verify: true}}')
+            print(f'    [Clash/Mihomo] - {{name: "{tag}", type: hysteria2, server: "{server_ip}", port: {port}, password: "{raw_pwd}", ports: "20000-50000", sni: "{sni_hy}"{fp_part}{obfs_clash}, skip-cert-verify: true}}')
             print_qr(hy_url)
             if spki:
                 print(f"    (client.json certificate_public_key_sha256: {spki})")
@@ -1298,7 +1306,7 @@ fi
 echo "[4/4] 生成 sing-box v${SB_VERSION} 零弃用配置并启动服务..."
 install -m 600 /dev/null /tmp/sb_result.txt
 MODE="$MODE" SUBMODE="$SUBMODE" LISTEN_PORT="$LISTEN_PORT" REALITY_SNI="$REALITY_SNI" HY2_SNI="${HY2_SNI:-addons.mozilla.org}" \
-CF_DOMAIN="$CF_DOMAIN" HY2_BRUTAL="$HY2_BRUTAL" SERVER_IP="$SERVER_IP" \
+CF_DOMAIN="$CF_DOMAIN" HY2_BRUTAL="$HY2_BRUTAL" HY2_OBFS="${HY2_OBFS:-n}" SERVER_IP="$SERVER_IP" \
 ENABLE_RELAY="$ENABLE_RELAY" RES_PROTO="${RES_PROTO:-ss}" RES_IP="$RES_IP" RES_PORT="$RES_PORT" RES_USER="${RES_USER:-}" RES_SS_PASS="$RES_SS_PASS" \
 NODE_PREFIX="${NODE_PREFIX:-}" CLIENT_COUNT="${CLIENT_COUNT:-1}" CLIENT_REMARKS="${CLIENT_REMARKS:-}" \
 python3 - << 'PYEOF' > /tmp/sb_result.txt
@@ -1312,6 +1320,7 @@ sni = os.environ['REALITY_SNI']
 hy2_sni = (os.environ.get('HY2_SNI') or 'addons.mozilla.org').strip()
 cf_domain = os.environ['CF_DOMAIN']
 hy2_brutal = os.environ['HY2_BRUTAL'].lower() == 'y'
+hy2_obfs = (os.environ.get('HY2_OBFS') or 'n').lower() == 'y'
 server_ip = os.environ['SERVER_IP']
 enable_relay = os.environ['ENABLE_RELAY'].lower() == 'y'
 res_proto = (os.environ.get('RES_PROTO') or 'ss').strip().lower()
@@ -1551,10 +1560,13 @@ elif mode == '3':
         new_user_names = make_names(pre, ex_names)
         new_users = [{"name": nm, "password": ''.join(secrets.choice('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') for _ in range(16))} for nm in new_user_names]
         reused_inb.setdefault('users', []).extend(new_users)
+        _ex_obfs = reused_inb.get('obfs') or {}
+        hy2_obfs_pass = _ex_obfs.get('password', '') if _ex_obfs.get('type') == 'salamander' else ''
         print("REUSED_EXISTING=1")
     else:
         new_user_names = make_names(pre, set())
         new_users = [{"name": nm, "password": ''.join(secrets.choice('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') for _ in range(16))} for nm in new_user_names]
+        hy2_obfs_pass = ''
         hy2_inb = {
             "type": "hysteria2",
             "tag": inb_tag,
@@ -1570,6 +1582,9 @@ elif mode == '3':
             },
             "masquerade": f"https://{hy2_sni}/"
         }
+        if hy2_obfs:
+            hy2_obfs_pass = ''.join(secrets.choice('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') for _ in range(24))
+            hy2_inb["obfs"] = {"type": "salamander", "password": hy2_obfs_pass}
         if hy2_brutal:
             hy2_inb["up_mbps"] = 500
             hy2_inb["down_mbps"] = 100
@@ -1577,11 +1592,13 @@ elif mode == '3':
     print("RESULT_TYPE=LINK")
     # 自签证书需 insecure=1 / skip-cert-verify: true 跳过 CA 链校验，同时保留 pinSHA256 / fingerprint 严格锁定指纹
     fp_part = f', fingerprint: "{fp}"' if fp else ''
+    obfs_q = f"&obfs=salamander&obfs-password={urllib.parse.quote(hy2_obfs_pass, safe='')}" if hy2_obfs_pass else ''
+    obfs_clash = f', obfs: salamander, obfs-password: "{hy2_obfs_pass}"' if hy2_obfs_pass else ''
     for uo in new_users:
-        lnk = f"hysteria2://{uo['password']}@{uri_ip}:{port}?insecure=1&sni={hy2_sni}&pinSHA256={fp}&mport=20000-50000#{urllib.parse.quote(uo['name'])}"
+        lnk = f"hysteria2://{uo['password']}@{uri_ip}:{port}?insecure=1&sni={hy2_sni}&pinSHA256={fp}&mport=20000-50000{obfs_q}#{urllib.parse.quote(uo['name'])}"
         share_items.append((uo['name'], lnk))
         safe_nm = uo['name'].replace('"', '\\"')
-        print(f'CLASH_YAML_ITEM={uo["name"]}|- {{name: "{safe_nm}", type: hysteria2, server: "{server_ip}", port: {port}, password: "{uo["password"]}", ports: "20000-50000", sni: "{hy2_sni}"{fp_part}, skip-cert-verify: true}}')
+        print(f'CLASH_YAML_ITEM={uo["name"]}|- {{name: "{safe_nm}", type: hysteria2, server: "{server_ip}", port: {port}, password: "{uo["password"]}", ports: "20000-50000", sni: "{hy2_sni}"{fp_part}{obfs_clash}, skip-cert-verify: true}}')
     print(f"SPKI_SHA256={spki}")
 
 for _nm, _lnk in share_items:
