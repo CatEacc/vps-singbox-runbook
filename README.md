@@ -65,7 +65,7 @@ bash reinstall.sh ubuntu 24.04 --password '你的新密码' && reboot
 
 * **方案 1：`VLESS + REALITY + Vision`**（回车默认 `443` 可自选端口，支持**同端口批量多客户 1-50、自定义命名、已有端口安全追加**；内置 **9 大地区 100% 纯本土 X25519 SNI 自动测速 + 实时四重复检**；支持自建 `SS-2022` 家宽落地及**第三方 SOCKS5 / HTTP 静态住宅代理按 `auth_user` 精准分流**）
 * **方案 2：`Cloudflare CDN 优选`**（`VLESS + WS + TLS`，默认 `2053`，内置 6 选 1 实测优选入口并自动输出免改加速链接与二维码）
-* **方案 3：`Hysteria 2 + 20000-50000 端口跳跃`**（默认 `UDP 8443`，**单进程原生直通后端家宽**，伪装域名自动沿用本机 VLESS REALITY SNI 且支持自定义，自签证书默认输出 `insecure=1` + `pinSHA256` 与 SPKI 公钥锁定防 MITM）
+* **方案 3：`Hysteria 2 + 20000-50000 端口跳跃`**（默认 `UDP 8443`，**单进程原生直通后端家宽**，可选开启火蜥蜴混淆 `obfs: salamander`，伪装域名自动沿用本机 VLESS REALITY SNI 且支持自定义，自签证书默认输出 `insecure=1` + `pinSHA256` 与 SPKI 公钥锁定防 MITM）
 * **方案 4：`纯系统底层内核调优模式`**（BBR + FQ、按内存分档网络缓冲区、1GB Swap、禁 MPTCP、默认封出站 TCP 25、Fail2ban、Journald 50M 收敛）
 * **只读实用工具**：支持 `[5]` 只读导出全部节点链接、**Clash / Mihomo 单行 YAML** 与 Hy2 公钥指纹、`[6]` **本机家宽 / 商宽 / 机房 IP 与环境快检**、`[7]` **REALITY 优选 SNI 测速与域名四重体检**（亦支持 `bash singbox.sh sni` 直达）
 
