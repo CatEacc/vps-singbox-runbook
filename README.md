@@ -14,6 +14,7 @@
 
 <p>
   <a href="#小白一键执行七大模式交互菜单单进程极低内存"><b>一键脚本</b></a> ·
+  <a href="BEGINNER_GUIDE.md"><b>纯小白 5 分钟图文教程（含 NAT 实拍）</b></a> ·
   <a href="#一为什么单独做-sing-box-v1144-零弃用版"><b>v1.14 零弃用语法</b></a> ·
   <a href="#二客户端开箱即用模板clientjson"><b>客户端模板</b></a> ·
   <a href="https://github.com/CatEacc/vps-xray-runbook">Xray 面板/纯内核版</a> ·

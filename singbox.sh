@@ -501,7 +501,8 @@ prompt_multi_clients() {
     [ -z "$NODE_PREFIX" ] && NODE_PREFIX="$def_prefix"
 
     read -rp "$(printf "  ${YELLOW}本次在该端口添加几个客户？[1-50] (回车默认 1): ${R}")" CLIENT_COUNT
-    if [[ ! "${CLIENT_COUNT:-1}" =~ ^[0-9]+$ ]] || [ "${CLIENT_COUNT:-1}" -lt 1 ] || [ "${CLIENT_COUNT:-1}" -gt 50 ]; then
+    CLIENT_COUNT="${CLIENT_COUNT:-1}"
+    if [[ ! "$CLIENT_COUNT" =~ ^[0-9]+$ ]] || [ "${CLIENT_COUNT:-1}" -lt 1 ] || [ "${CLIENT_COUNT:-1}" -gt 50 ]; then
         CLIENT_COUNT="1"
     fi
 
@@ -1347,7 +1348,7 @@ else:
 meta = json.load(open(meta_path, encoding='utf-8')) if os.path.exists(meta_path) else {}
 
 cfg['log'] = {"level": "warn", "timestamp": True}
-cfg['http_clients'] = [{"tag": "direct-http", "detour": "direct"}]
+cfg['http_clients'] = [{"tag": "direct-http"}]
 cfg['dns'] = {
     "servers": [
         {"type": "https", "tag": "dns-remote", "server": "1.1.1.1"}
