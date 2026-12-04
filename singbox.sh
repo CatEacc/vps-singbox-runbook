@@ -125,8 +125,9 @@ safe_sed_i() {
     rm -f "$tmp"
 }
 
-MODE="${1:-}"
+MODE="${1:-${MODE:-}}"
 SNI_QUERY_ARG="${2:-}"
+AUTO_YES="${AUTO_YES:-0}"
 if [ -z "$MODE" ]; then
     clear 2>/dev/null || true
     printf '\n'
@@ -636,6 +637,28 @@ SSPY
 
 case "$MODE" in
     1)
+        if [ "$AUTO_YES" = "1" ]; then
+            SUBMODE="${SUBMODE:-1}"
+            if [ "$SUBMODE" = "2" ]; then
+                DEF_PORT=$((20000 + RANDOM % 30000))
+                LISTEN_PORT=$(validate_port "${PORT:-$DEF_PORT}" "$DEF_PORT")
+                RES_WHITELIST_IP="${WHITELIST_IP:-}"
+            else
+                LISTEN_PORT=$(validate_port "${PORT:-443}" 443)
+                if [ -n "${SNI:-}" ]; then
+                    REALITY_SNI=$(clean_domain "$SNI")
+                elif run_sni_speedtest_table && [ "${#SNI_ARR[@]}" -gt 0 ]; then
+                    REALITY_SNI="${SNI_ARR[0]}"
+                else
+                    REALITY_SNI="addons.mozilla.org"
+                fi
+                NODE_PREFIX="${PREFIX:-SB-VLESS-REALITY}"
+                CLIENT_COUNT="${CLIENTS:-1}"
+                CLIENT_REMARKS="${REMARKS:-}"
+                ENABLE_RELAY="n"
+            fi
+            printf "  ${GREEN}[无交互模式]${R} MODE=1 SUBMODE=%s PORT=%s SNI=%s CLIENTS=%s\n" "$SUBMODE" "$LISTEN_PORT" "$REALITY_SNI" "$CLIENT_COUNT"
+        else
         echo ""
         printf "  ${CYAN}─── 方案 1 子模式选择 ───${R}\n"
         printf "  ${GREEN}[1]${R} ${WHITE}VLESS + REALITY + Vision${R} ${CYAN}（前置/直连节点，支持一键中转家宽）${R}\n"
@@ -695,6 +718,7 @@ case "$MODE" in
                 prompt_relay_target
             fi
         fi
+        fi
         ;;
     2)
         read -rp "$(printf "  ${YELLOW}请输入 Cloudflare 回源端口 (回车默认 2053，支持 443/2053/2083/2087/2096/8443): ${R}")" LISTEN_PORT
@@ -747,6 +771,17 @@ case "$MODE" in
         fi
         ;;
     3)
+        if [ "$AUTO_YES" = "1" ]; then
+            LISTEN_PORT=$(validate_port "${PORT:-8443}" 8443)
+            HY2_SNI=$(clean_domain "${SNI:-addons.mozilla.org}")
+            HY2_BRUTAL="${HY2_BRUTAL:-n}"
+            HY2_OBFS="${HY2_OBFS:-n}"
+            NODE_PREFIX="${PREFIX:-SB-Hy2}"
+            CLIENT_COUNT="${CLIENTS:-1}"
+            CLIENT_REMARKS="${REMARKS:-}"
+            ENABLE_RELAY="n"
+            printf "  ${GREEN}[无交互模式]${R} MODE=3 PORT=%s SNI=%s BRUTAL=%s OBFS=%s\n" "$LISTEN_PORT" "$HY2_SNI" "$HY2_BRUTAL" "$HY2_OBFS"
+        else
         read -rp "$(printf "  ${YELLOW}请输入 Hysteria 2 本地 UDP 监听端口 (回车默认 8443 错开 TCP 443，也可填 443): ${R}")" LISTEN_PORT
         LISTEN_PORT=$(validate_port "${LISTEN_PORT:-8443}" 8443)
         HY2_SNI_DEFAULT=$(python3 -c "import json,os; p='/etc/sing-box/config.json'; d=json.load(open(p)) if os.path.exists(p) else {}; print(next(((i.get('tls',{}).get('reality',{}).get('handshake',{}).get('server') or i.get('tls',{}).get('server_name') or '') for i in d.get('inbounds',[]) if i.get('type')=='vless' and i.get('tls',{}).get('reality',{}).get('enabled')), ''))" 2>/dev/null || true)
@@ -775,6 +810,7 @@ case "$MODE" in
         if [[ "$ENABLE_RELAY" =~ ^[Yy]$ ]]; then
             prompt_relay_target
         fi
+        fi
         ;;
     4)
         ;;
@@ -787,7 +823,7 @@ case "$MODE" in
             SERVER_IPV6=""
         fi
         EXPORT_V6="n"
-        if [ -n "$SERVER_IPV6" ] && [[ "$SERVER_IP" != *:* ]]; then
+        if [ -n "$SERVER_IPV6" ] && [[ "$SERVER_IP" != *:* ]] && [ "$AUTO_YES" != "1" ]; then
             printf "  ${CYAN}检测到本机为 IPv4 + IPv6 双栈环境${R} (IPv4: ${SERVER_IP} | IPv6: ${SERVER_IPV6})\n"
             printf "  ${YELLOW}[风险提示]${R} 多数机房 IPv6 段较脏且易绕路；使用 Claude / OpenAI 等 AI 时，\n"
             printf "             若客户端未做好分流或未关本地 v6，极易暴露真实/机房 v6 触发风控封号。\n"
@@ -798,7 +834,7 @@ case "$MODE" in
             [ "$_exp_v6_choice" = "2" ] && EXPORT_V6="y"
             echo ""
         fi
-        SERVER_IP="$SERVER_IP" SERVER_IPV6="$SERVER_IPV6" EXPORT_V6="$EXPORT_V6" python3 - << 'SBEXPPY'
+        NODE_HOST="${NODE_HOST:-}" SERVER_IP="$SERVER_IP" SERVER_IPV6="$SERVER_IPV6" EXPORT_V6="$EXPORT_V6" python3 - << 'SBEXPPY'
 import json, os, base64, subprocess, urllib.parse, shutil
 
 def print_qr(url):
@@ -808,10 +844,13 @@ def print_qr(url):
         except Exception:
             pass
 
-server_ip = os.environ.get('SERVER_IP', 'YOUR_SERVER_IP')
+raw_ip = os.environ.get('SERVER_IP', 'YOUR_SERVER_IP')
+node_host = os.environ.get('NODE_HOST', '').strip()
+server_ip = node_host if node_host else raw_ip
 server_ipv6 = os.environ.get('SERVER_IPV6', '').strip()
 export_v6 = (os.environ.get('EXPORT_V6', 'n').lower() == 'y' and bool(server_ipv6) and ':' not in server_ip)
 cfg_path = '/etc/sing-box/config.json'
+sub_links = []
 
 def x25519_pub(priv_b64):
     pad = '=' * (-len(priv_b64) % 4)
@@ -844,6 +883,7 @@ else:
                 except Exception:
                     pbk = 'DERIVE_FAILED'
                 link = f"vless://{u}@{uri_ip}:{port}?type=tcp&security=reality&pbk={pbk}&fp=chrome&sni={sni}&sid={sid}&flow=xtls-rprx-vision#{urllib.parse.quote(tag)}"
+                sub_links.append(link)
                 print(f"  [{tag}] {link}")
                 print(f'    [Clash/Mihomo] - {{name: "{tag}", type: vless, server: "{server_ip}", port: {port}, uuid: "{u}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pbk}", short-id: "{sid}", support-x25519mlkem768: true}}, client-fingerprint: chrome}}')
                 print_qr(link)
@@ -857,6 +897,7 @@ else:
                 raw_path = inb.get('transport', {}).get('path', '/vless-ws')
                 path = urllib.parse.quote(raw_path, safe='')
                 link = f"vless://{u}@{host}:{port}?type=ws&security=tls&path={path}&host={host}&sni={host}&alpn=http%2F1.1&fp=chrome#{urllib.parse.quote(tag)}"
+                sub_links.append(link)
                 print(f"  [{tag}] {link}")
                 print(f'    [Clash/Mihomo] - {{name: "{tag}", type: vless, server: "{host}", port: {port}, uuid: "{u}", udp: true, tls: true, servername: "{host}", network: ws, ws-opts: {{path: "{raw_path}", headers: {{Host: "{host}"}}}}, client-fingerprint: chrome}}')
                 print_qr(link)
@@ -888,6 +929,7 @@ else:
             obfs_clash = f', obfs: salamander, obfs-password: "{obfs_pwd}"' if obfs_pwd else ''
             fp_part = f', fingerprint: "{fp}"' if fp else ''
             hy_url = f"hysteria2://{pwd}@{uri_ip}:{port}?insecure=1&sni={sni_hy}&pinSHA256={fp}&mport=20000-50000{obfs_q}#{urllib.parse.quote(tag)}"
+            sub_links.append(hy_url)
             print(f"  [{tag}] {hy_url}")
             print(f'    [Clash/Mihomo] - {{name: "{tag}", type: hysteria2, server: "{server_ip}", port: {port}, password: "{raw_pwd}", ports: "20000-50000", sni: "{sni_hy}"{fp_part}{obfs_clash}, skip-cert-verify: true}}')
             print_qr(hy_url)
@@ -908,6 +950,16 @@ else:
             found += 1
     if not found:
         print("  (当前未检测到入站节点)")
+    elif sub_links:
+        sub_path = "/root/cateacc_sub.txt"
+        try:
+            b64_sub = base64.b64encode("\n".join(sub_links).encode("utf-8")).decode("ascii")
+            with open(sub_path, "w", encoding="utf-8") as sf:
+                sf.write(b64_sub + "\n")
+            os.chmod(sub_path, 0o600)
+            print(f"\n  [本地聚合订阅已生成] {sub_path} (Base64 共 {len(sub_links)} 条；可反代托管，或传 NODE_HOST=你的域名 替换节点 IP)")
+        except Exception:
+            pass
 print("==================================================================")
 SBEXPPY
         exit 0
