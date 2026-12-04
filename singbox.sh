@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# CatEacc 生产级 sing-box (v1.14.4) 无面板极简一键部署与调优脚本
+# CatEacc 生产级 sing-box (v1.14.7) 无面板极简一键部署与调优脚本
 # 仓库: https://github.com/CatEacc/vps-singbox-runbook
 # 适用系统: Debian 11/12/13, Ubuntu 20.04/22.04/24.04 (AMD64 / ARM64)
 # 七大模式（单内核常驻仅 ~20MB 内存，零弃用语法）:
@@ -17,7 +17,7 @@ set -euo pipefail
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 trap 'rm -rf /tmp/sb_result.txt /tmp/sb-dl' EXIT
 
-SB_VERSION="1.14.4"
+SB_VERSION="1.14.7"
 
 if [ "$(id -u)" != "0" ]; then
     echo "[错误] 必须以 root 用户运行此脚本！请先执行 sudo -i"
@@ -58,7 +58,7 @@ WHITE="${ESC}[1;97m"
 DIM="${ESC}[38;5;245m"
 
 SCRIPT_VER=$(curl -fsSm 2 https://api.github.com/repos/CatEacc/vps-singbox-runbook/releases/latest 2>/dev/null | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | cut -d'"' -f4 || true)
-SCRIPT_VER="${SCRIPT_VER:-v1.2.1}"
+SCRIPT_VER="${SCRIPT_VER:-v1.2.2}"
 
 print_cateacc_logo() {
     G1="${ESC}[38;5;123m"
@@ -1289,7 +1289,7 @@ if [ "$MODE" = "4" ]; then
 fi
 
 # ------------------------------------------------------------------------------
-# 阶段二：下载官方 sing-box v1.14.4 并生成零弃用警告的 /etc/sing-box/config.json
+# 阶段二：下载官方 sing-box v1.14.7 并生成零弃用警告的 /etc/sing-box/config.json
 # ------------------------------------------------------------------------------
 echo "[3/4] 下载官方 sing-box v${SB_VERSION}..."
 case "$ARCH_INFO" in
