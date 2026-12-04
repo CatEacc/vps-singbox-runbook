@@ -55,6 +55,12 @@ NODE_HOST=sub.example.com bash <(curl -fsSL https://raw.githubusercontent.com/Ca
 
 # 3. 被墙机 / 纯内网 NAT 机 Cloudflare Argo 隧道零成本救活（免域名临时隧道 / 固定隧道 Token）
 bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/argo-rescue.sh)
+
+# 4. Cloudflare WARP 免费解锁分流（WireProxy 本机 127.0.0.1:40000 SOCKS5，零失联解锁 AI/流媒体）
+bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/warp-unlock.sh)
+
+# 5. 自有域名 ACME 正规 HTTPS 聚合订阅托管（Caddy 自动申请续期证书 + 24 位随机防扫路径）
+bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/domain-sub.sh)
 ```
 
 </details>
