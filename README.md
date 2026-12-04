@@ -28,8 +28,8 @@
 
 </div>
 
-> - **零弃用零警告承诺**：所有服务端与客户端 JSON 均通过官方 `sing-box v1.14.7 check -c` CI 强校验，无面板、无 Docker 冗余开销，启动即稳。
-> - **纯开源可审计**：100% 明文脚本，内置主机 `nftables` + 代理路由双层封禁出站 `TCP 25`、按内存分档防 OOM 缓冲与 LXC/Docker 容器容错。
+> - **零弃用零警告承诺**：所有服务端与客户端 JSON 均通过官方 `sing-box v1.14.7 check -c` CI 强校验，无面板、无 Docker 冗余开销，启动即稳（注：Xray 专属的 `VLESS Encryption` 请使用兄弟项目 [`vps-xray-runbook`](https://github.com/CatEacc/vps-xray-runbook) 的 `pure.sh`）。
+> - **纯开源可审计**：100% 明文脚本，内置 24-bit 真彩交互菜单（支持 `0/q/exit` 随时优雅退出）、主机 `nftables` + 代理路由双层封禁出站 `TCP 25`、按内存分档防 OOM 缓冲与 LXC/Docker 容器容错。
 
 ---
 

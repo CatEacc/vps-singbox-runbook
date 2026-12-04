@@ -58,7 +58,7 @@ WHITE="${ESC}[1;97m"
 DIM="${ESC}[38;5;245m"
 
 SCRIPT_VER=$(curl -fsSm 2 https://api.github.com/repos/CatEacc/vps-singbox-runbook/releases/latest 2>/dev/null | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | cut -d'"' -f4 || true)
-SCRIPT_VER="${SCRIPT_VER:-v1.2.3}"
+SCRIPT_VER="${SCRIPT_VER:-v1.2.4}"
 
 print_cateacc_logo() {
     awk -v stops="103,232,249;56,189,248;59,130,246;244,63,94;251,146,60;253,224,71" -v esc="$ESC" -v rs="$R" -v bd="$B" '
