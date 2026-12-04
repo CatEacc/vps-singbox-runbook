@@ -15,7 +15,8 @@
 <p>
   <a href="#小白一键执行七大模式交互菜单单进程极低内存"><b>一键脚本</b></a> ·
   <a href="BEGINNER_GUIDE.md"><b>纯小白 5 分钟图文教程（含 NAT 实拍）</b></a> ·
-  <a href="#一为什么单独做-sing-box-v1144-零弃用版"><b>v1.14 零弃用语法</b></a> ·
+  <a href="https://github.com/CatEacc/vps-xray-runbook/blob/main/SNI_STATUS.md"><b>每日 SNI 存活看板</b></a> ·
+  <a href="#一为什么单独做-sing-box-v1147-零弃用版"><b>v1.14 零弃用语法</b></a> ·
   <a href="#二客户端开箱即用模板clientjson"><b>客户端模板</b></a> ·
   <a href="https://github.com/CatEacc/vps-xray-runbook">Xray 面板/纯内核版</a> ·
   <a href="https://github.com/CatEacc/vps-clash-runbook">Clash 客户端</a> ·
@@ -41,6 +42,22 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 ```
 
 ![CatEacc vps-singbox-runbook 终端菜单](https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox_menu.png)
+
+<details>
+<summary><b>进阶快捷：一行无交互极速部署 / 自定义域名与聚合订阅 / 被墙机 Argo 救活</b></summary>
+
+```bash
+# 1. 无交互一行极速部署 REALITY（自动测速选本地区最低延迟非 CF SNI）
+AUTO_YES=1 MODE=1 PORT=443 bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox.sh)
+
+# 2. 导出时用自有域名替换节点 IP，并自动生成 /root/cateacc_sub.txt Base64 聚合订阅文件
+NODE_HOST=sub.example.com bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox.sh) 5
+
+# 3. 被墙机 / 纯内网 NAT 机 Cloudflare Argo 隧道零成本救活（免域名临时隧道 / 固定隧道 Token）
+bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/argo-rescue.sh)
+```
+
+</details>
 
 <details>
 <summary><b>系统不是 Debian / Ubuntu，或想重装干净系统？（第三方开源一键 DD 指引，仅限 KVM）</b></summary>
