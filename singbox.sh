@@ -1387,7 +1387,7 @@ if [ "$MODE" = "2" ]; then
         NEED_SB_CF="1"
     fi
     if [ "$NEED_SB_CF" = "1" ]; then
-        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -days 3650 -nodes \
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -days 3650 -nodes \
           -keyout /etc/sing-box/cf.key -out /etc/sing-box/cf.crt \
           -subj "/CN=${CF_DOMAIN}" -addext "subjectAltName=DNS:${CF_DOMAIN}" 2>/dev/null
     fi
@@ -1398,7 +1398,7 @@ if [ "$MODE" = "3" ]; then
     HY2_SNI="${HY2_SNI:-addons.mozilla.org}"
     CUR_HY2_CN=$(openssl x509 -in /etc/sing-box/server.crt -noout -subject 2>/dev/null | sed -n 's/.*CN[[:space:]]*=[[:space:]]*\([^,/]*\).*/\1/p' || true)
     if [ ! -f /etc/sing-box/server.crt ] || [ ! -f /etc/sing-box/server.key ] || [ "$CUR_HY2_CN" != "$HY2_SNI" ]; then
-        openssl ecparam -genkey -name prime256v1 -out /etc/sing-box/server.key
+        openssl ecparam -genkey -name secp384r1 -out /etc/sing-box/server.key
         openssl req -new -x509 -days 3650 -key /etc/sing-box/server.key -out /etc/sing-box/server.crt \
           -subj "/CN=${HY2_SNI}" -addext "subjectAltName=DNS:${HY2_SNI}" 2>/dev/null
     fi
