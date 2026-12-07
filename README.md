@@ -6,7 +6,7 @@
 
 [![Release](https://img.shields.io/github/v/release/CatEacc/vps-singbox-runbook?style=flat-square&color=6366f1&label=Release)](https://github.com/CatEacc/vps-singbox-runbook/releases)
 [![Stars](https://img.shields.io/github/stars/CatEacc/vps-singbox-runbook?style=flat-square&color=38bdf8&label=Stars)](https://github.com/CatEacc/vps-singbox-runbook/stargazers)
-[![sing-box](https://img.shields.io/badge/sing--box-v1.14.7-6366f1?style=flat-square)](https://github.com/SagerNet/sing-box/releases)
+[![sing-box](https://img.shields.io/badge/sing--box-v1.14.8-6366f1?style=flat-square)](https://github.com/SagerNet/sing-box/releases)
 [![Memory](https://img.shields.io/badge/Memory-~20MB%20Single%20Binary-10b981?style=flat-square)](#)
 [![CI Check](https://github.com/CatEacc/vps-singbox-runbook/actions/workflows/ci.yml/badge.svg)](https://github.com/CatEacc/vps-singbox-runbook/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](LICENSE)
@@ -24,11 +24,11 @@
   <a href="https://github.com/CatEacc/vps-ip-check">IP 体检与防泄漏规则</a>
 </p>
 
-<sub><b>sing-box v1.14.7 零弃用语法无面板单内核全栈脚本</b> — 常驻仅 ~20MB 内存，原生支持同端口 1-50 多客户、第三方 SOCKS5/HTTP 住宅代理按 <code>auth_user</code> 分流、9 大地区非 CF SNI 四重体检、CF 实测优选、Hy2 端口跳跃 + 可选 Salamander 混淆（<code>pinSHA256</code> + SPKI 防 MITM）与 Clash/Mihomo YAML 一键导出</sub>
+<sub><b>sing-box v1.14.8 零弃用语法无面板单内核全栈脚本</b> — 常驻仅 ~20MB 内存，原生支持同端口 1-50 多客户、第三方 SOCKS5/HTTP 住宅代理按 <code>auth_user</code> 分流、9 大地区非 CF SNI 四重体检、CF 实测优选、Hy2 端口跳跃 + 可选 Salamander 混淆（<code>pinSHA256</code> + SPKI 防 MITM）与 Clash/Mihomo YAML 一键导出</sub>
 
 </div>
 
-> - **零弃用零警告承诺**：所有服务端与客户端 JSON 均通过官方 `sing-box v1.14.7 check -c` CI 强校验，无面板、无 Docker 冗余开销，启动即稳（注：Xray 专属的 `VLESS Encryption` 请使用兄弟项目 [`vps-xray-runbook`](https://github.com/CatEacc/vps-xray-runbook) 的 `pure.sh`）。
+> - **零弃用零警告承诺**：所有服务端与客户端 JSON 均通过官方 `sing-box v1.14.8 check -c` CI 强校验，无面板、无 Docker 冗余开销，启动即稳（注：Xray 专属的 `VLESS Encryption` 请使用兄弟项目 [`vps-xray-runbook`](https://github.com/CatEacc/vps-xray-runbook) 的 `pure.sh`）。
 > - **纯开源可审计**：100% 明文脚本，内置 24-bit 真彩交互菜单（支持 `0/q/exit` 随时优雅退出）、主机 `nftables` + 代理路由双层封禁出站 `TCP 25`、按内存分档防 OOM 缓冲与 LXC/Docker 容器容错。
 
 ---
@@ -113,11 +113,11 @@ bash reinstall.sh ubuntu 24.04 --password '你的新密码' && reboot
 
 ---
 
-## 一、为什么单独做 `sing-box v1.14.7` 零弃用版？
+## 一、为什么单独做 `sing-box v1.14.8` 零弃用版？
 
-`sing-box` 在 **`v1.11` → `v1.14`** 期间进行了大幅架构重构，网上大量旧教程在 `v1.14.7` 上会直接报错或刷屏弃用警告。本仓库所有服务端与客户端 JSON 均已通过官方 **`sing-box v1.14.7 check -c`** 零报错、零警告验收：
+`sing-box` 在 **`v1.11` → `v1.14`** 期间进行了大幅架构重构，网上大量旧教程在 `v1.14.8` 上会直接报错或刷屏弃用警告。本仓库所有服务端与客户端 JSON 均已通过官方 **`sing-box v1.14.8 check -c`** 零报错、零警告验收：
 
-| 核心变更点 | 已废弃旧写法（会报错/警告） | 本仓库 `v1.14.7` 规范写法 |
+| 核心变更点 | 已废弃旧写法（会报错/警告） | 本仓库 `v1.14.8` 规范写法 |
 | :--- | :--- | :--- |
 | **路由动作** | `"outbound": "block"` / 入站 `"sniff": true` | 显式 **`"action": "sniff"`** / **`"hijack-dns"`** / **`"reject"`** / **`"route"`** |
 | **DNS 配置** | `address: "https://..."`（`v1.14` 已彻底移除） | 新版 typed 对象：`{"type": "https", "server": "1.1.1.1"}` / `{"type": "fakeip"}` |
@@ -129,7 +129,7 @@ bash reinstall.sh ubuntu 24.04 --password '你的新密码' && reboot
 
 ## 二、客户端开箱即用模板（[`client.json`](client.json)）
 
-本仓库附带一份已通过 `sing-box v1.14.7 check -c` 校验的完整客户端配置 [`client.json`](client.json)（适配 Apple SFI/SFM、Android SFA、Windows/Linux）：
+本仓库附带一份已通过 `sing-box v1.14.8 check -c` 校验的完整客户端配置 [`client.json`](client.json)（适配 Apple SFI/SFM、Android SFA、Windows/Linux）：
 
 - **零泄露 `Fake-IP` DNS**：国内域名走 `dns-direct`（阿里 DoH），海外走 `dns-fakeip` + `dns-remote`（CF DoH），`strategy: "ipv4_only"` 杜绝脏 IPv6 污染住宅画像；
 - **`detour` 链式中转家宽**：`Residential-ISP-Landing`（SS-2022）通过 `"detour": "🚀 前置优化机"` 经由前置优化机连入，AI（OpenAI / Claude / Gemini）与流媒体（Netflix / TikTok）精准走纯净家宽出口；
