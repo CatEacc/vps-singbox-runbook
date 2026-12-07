@@ -15,7 +15,8 @@
 
 set -euo pipefail
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
-trap 'rm -rf /tmp/sb_result.txt /tmp/sb-dl' EXIT
+SCRIPT_TMPDIR=$(mktemp -d /tmp/sb-runbook.XXXXXX)
+trap 'rm -rf /tmp/sb_result.txt "${SCRIPT_TMPDIR:-}"' EXIT
 
 SB_VERSION="1.14.7"
 
@@ -1372,11 +1373,12 @@ case "$ARCH_INFO" in
     *)              echo "[错误] 暂不支持架构: ${ARCH_INFO}"; exit 1 ;;
 esac
 
-mkdir -p /etc/sing-box /tmp/sb-dl
-curl -fsSL -o /tmp/sb-dl/sb.tar.gz "https://github.com/SagerNet/sing-box/releases/download/v${SB_VERSION}/sing-box-${SB_VERSION}-linux-${SB_ARCH}.tar.gz"
-tar -xzf /tmp/sb-dl/sb.tar.gz -C /tmp/sb-dl
-install -m 755 "/tmp/sb-dl/sing-box-${SB_VERSION}-linux-${SB_ARCH}/sing-box" /usr/local/bin/sing-box.new && mv -f /usr/local/bin/sing-box.new /usr/local/bin/sing-box
-rm -rf /tmp/sb-dl
+SB_DL_DIR="${SCRIPT_TMPDIR}/sb-dl"
+mkdir -p /etc/sing-box "$SB_DL_DIR"
+curl -fsSL --connect-timeout 15 --max-time 180 --retry 2 --retry-delay 2 -o "${SB_DL_DIR}/sb.tar.gz" "https://github.com/SagerNet/sing-box/releases/download/v${SB_VERSION}/sing-box-${SB_VERSION}-linux-${SB_ARCH}.tar.gz"
+tar -xzf "${SB_DL_DIR}/sb.tar.gz" -C "$SB_DL_DIR"
+install -m 755 "${SB_DL_DIR}/sing-box-${SB_VERSION}-linux-${SB_ARCH}/sing-box" /usr/local/bin/sing-box.new && mv -f /usr/local/bin/sing-box.new /usr/local/bin/sing-box
+rm -rf "$SB_DL_DIR"
 
 if [ "$MODE" = "2" ]; then
     NEED_SB_CF="0"
