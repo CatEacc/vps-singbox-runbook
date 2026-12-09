@@ -140,7 +140,7 @@
       "password": "REPLACE_WITH_YOUR_HY2_PASSWORD",
       "tls": {
         "enabled": true,
-        "server_name": "www.bing.com",
+        "server_name": "addons.mozilla.org",
         "certificate_public_key_sha256": [
           "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
         ]

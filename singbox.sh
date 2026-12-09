@@ -744,6 +744,15 @@ case "$MODE" in
         fi
         ;;
     2)
+        if [ "$AUTO_YES" = "1" ]; then
+            LISTEN_PORT=$(validate_port "${PORT:-2053}" 2053)
+            CF_DOMAIN=$(clean_domain "${CF_DOMAIN:-cf.example.com}")
+            CF_OPT_HOST="${CF_OPT_HOST:-www.visa.com.hk}"
+            NODE_PREFIX="${PREFIX:-SB-CF-WS}"
+            CLIENT_COUNT=$(validate_client_count "${CLIENTS:-1}")
+            CLIENT_REMARKS="${REMARKS:-}"
+            ENABLE_RELAY="${ENABLE_RELAY:-n}"
+        else
         read -rp "$(printf "  ${YELLOW}请输入 Cloudflare 回源端口 (回车默认 2053，支持 443/2053/2083/2087/2096/8443): ${R}")" LISTEN_PORT
         LISTEN_PORT=$(validate_port "${LISTEN_PORT:-2053}" 2053)
         case "$LISTEN_PORT" in
@@ -791,6 +800,7 @@ case "$MODE" in
         ENABLE_RELAY="${ENABLE_RELAY:-n}"
         if [[ "$ENABLE_RELAY" =~ ^[Yy]$ ]]; then
             prompt_relay_target
+        fi
         fi
         ;;
     3)
@@ -896,7 +906,7 @@ else:
         port = inb.get('listen_port')
         tag = inb.get('tag', f'{t}-{port}')
         if t == 'vless':
-            u = (inb.get('users') or [{}])[0].get('uuid', '')
+            users_list = inb.get('users') or [{}]
             tls = inb.get('tls', {})
             if tls.get('reality', {}).get('enabled'):
                 sni = tls.get('server_name', 'addons.mozilla.org')
@@ -905,32 +915,43 @@ else:
                     pbk = x25519_pub(tls['reality']['private_key'])
                 except Exception:
                     pbk = 'DERIVE_FAILED'
-                link = f"vless://{u}@{uri_ip}:{port}?type=tcp&security=reality&pbk={pbk}&fp=chrome&sni={sni}&sid={sid}&flow=xtls-rprx-vision#{urllib.parse.quote(tag)}"
-                sub_links.append(link)
-                print(f"  [{tag}] {link}")
-                print(f'    [Clash/Mihomo] - {{name: "{tag}", type: vless, server: "{server_ip}", port: {port}, uuid: "{u}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pbk}", short-id: "{sid}", support-x25519mlkem768: true}}, client-fingerprint: chrome}}')
-                print_qr(link)
-                if export_v6:
-                    link_v6 = link.replace(f"@{uri_ip}:{port}?", f"@[{server_ipv6}]:{port}?", 1) + "-v6%E5%A4%87%E7%94%A8%E5%85%A5%E5%8F%A3"
-                    print(f"  [{tag}-v6备用入口] {link_v6}")
-                    print(f'    [Clash/Mihomo] - {{name: "{tag}-v6备用入口", type: vless, server: "{server_ipv6}", port: {port}, uuid: "{u}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pbk}", short-id: "{sid}", support-x25519mlkem768: true}}, client-fingerprint: chrome}}')
-                found += 1
+                for usr in users_list:
+                    u = usr.get('uuid', '')
+                    if not u:
+                        continue
+                    cl_label = usr.get('name') or tag
+                    link = f"vless://{u}@{uri_ip}:{port}?type=tcp&security=reality&pbk={pbk}&fp=chrome&sni={sni}&sid={sid}&flow=xtls-rprx-vision#{urllib.parse.quote(cl_label)}"
+                    sub_links.append(link)
+                    print(f"  [{cl_label}] {link}")
+                    print(f'    [Clash/Mihomo] - {{name: {json.dumps(cl_label, ensure_ascii=False)}, type: vless, server: "{server_ip}", port: {port}, uuid: "{u}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pbk}", short-id: "{sid}", support-x25519mlkem768: true}}, client-fingerprint: chrome}}')
+                    if len(users_list) <= 3:
+                        print_qr(link)
+                    if export_v6:
+                        link_v6 = link.replace(f"@{uri_ip}:{port}?", f"@[{server_ipv6}]:{port}?", 1) + "-v6%E5%A4%87%E7%94%A8%E5%85%A5%E5%8F%A3"
+                        print(f"  [{cl_label}-v6备用入口] {link_v6}")
+                        print(f'    [Clash/Mihomo] - {{name: {json.dumps(cl_label + "-v6备用入口", ensure_ascii=False)}, type: vless, server: "{server_ipv6}", port: {port}, uuid: "{u}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pbk}", short-id: "{sid}", support-x25519mlkem768: true}}, client-fingerprint: chrome}}')
+                    found += 1
             elif tls.get('enabled'):
                 host = tls.get('server_name', server_ip)
                 raw_path = inb.get('transport', {}).get('path', '/vless-ws')
                 path = urllib.parse.quote(raw_path, safe='')
-                link = f"vless://{u}@{host}:{port}?type=ws&security=tls&path={path}&host={host}&sni={host}&alpn=http%2F1.1&fp=chrome#{urllib.parse.quote(tag)}"
-                sub_links.append(link)
-                print(f"  [{tag}] {link}")
-                print(f'    [Clash/Mihomo] - {{name: "{tag}", type: vless, server: "{host}", port: {port}, uuid: "{u}", udp: true, tls: true, servername: "{host}", network: ws, ws-opts: {{path: "{raw_path}", headers: {{Host: "{host}"}}}}, client-fingerprint: chrome}}')
-                print_qr(link)
-                if port in (443, 2053, 2083, 2087, 2096, 8443) and host and host != server_ip:
-                    opt_link = link.replace(f"@{host}:{port}?", f"@www.visa.com.hk:{port}?", 1) + "-CF%E4%BC%98%E9%80%89"
-                    print(f"  [{tag}-CF优选] {opt_link}")
-                found += 1
+                for usr in users_list:
+                    u = usr.get('uuid', '')
+                    if not u:
+                        continue
+                    cl_label = usr.get('name') or tag
+                    link = f"vless://{u}@{host}:{port}?type=ws&security=tls&path={path}&host={host}&sni={host}&alpn=http%2F1.1&fp=chrome#{urllib.parse.quote(cl_label)}"
+                    sub_links.append(link)
+                    print(f"  [{cl_label}] {link}")
+                    print(f'    [Clash/Mihomo] - {{name: {json.dumps(cl_label, ensure_ascii=False)}, type: vless, server: "{host}", port: {port}, uuid: "{u}", udp: true, tls: true, servername: "{host}", network: ws, ws-opts: {{path: "{raw_path}", headers: {{Host: "{host}"}}}}, client-fingerprint: chrome}}')
+                    if len(users_list) <= 3:
+                        print_qr(link)
+                    if port in (443, 2053, 2083, 2087, 2096, 8443) and host and host != server_ip:
+                        opt_link = link.replace(f"@{host}:{port}?", f"@www.visa.com.hk:{port}?", 1) + "-CF%E4%BC%98%E9%80%89"
+                        print(f"  [{cl_label}-CF优选] {opt_link}")
+                    found += 1
         elif t == 'hysteria2':
-            raw_pwd = (inb.get('users') or [{}])[0].get('password', '')
-            pwd = urllib.parse.quote(raw_pwd, safe='')
+            users_list = inb.get('users') or [{}]
             masq = inb.get('masquerade', '')
             sni_from_masq = masq.split('://', 1)[1].split('/', 1)[0].strip() if isinstance(masq, str) and '://' in masq else ''
             sni_hy = inb.get('tls', {}).get('server_name') or sni_from_masq or 'addons.mozilla.org'
@@ -949,20 +970,27 @@ else:
             obfs_obj = inb.get('obfs') or {}
             obfs_pwd = obfs_obj.get('password', '') if obfs_obj.get('type') == 'salamander' else ''
             obfs_q = f"&obfs=salamander&obfs-password={urllib.parse.quote(obfs_pwd, safe='')}" if obfs_pwd else ''
-            obfs_clash = f', obfs: salamander, obfs-password: "{obfs_pwd}"' if obfs_pwd else ''
+            obfs_clash = f', obfs: salamander, obfs-password: {json.dumps(obfs_pwd, ensure_ascii=False)}' if obfs_pwd else ''
             fp_part = f', fingerprint: "{fp}"' if fp else ''
-            hy_url = f"hysteria2://{pwd}@{uri_ip}:{port}?insecure=1&sni={sni_hy}&pinSHA256={fp}&mport=20000-50000{obfs_q}#{urllib.parse.quote(tag)}"
-            sub_links.append(hy_url)
-            print(f"  [{tag}] {hy_url}")
-            print(f'    [Clash/Mihomo] - {{name: "{tag}", type: hysteria2, server: "{server_ip}", port: {port}, password: "{raw_pwd}", ports: "20000-50000", sni: "{sni_hy}"{fp_part}{obfs_clash}, skip-cert-verify: true}}')
-            print_qr(hy_url)
-            if export_v6:
-                hy_url_v6 = hy_url.replace(f"@{uri_ip}:{port}?", f"@[{server_ipv6}]:{port}?", 1) + "-v6%E5%A4%87%E7%94%A8%E5%85%A5%E5%8F%A3"
-                print(f"  [{tag}-v6备用入口] {hy_url_v6}")
-                print(f'    [Clash/Mihomo] - {{name: "{tag}-v6备用入口", type: hysteria2, server: "{server_ipv6}", port: {port}, password: "{raw_pwd}", ports: "20000-50000", sni: "{sni_hy}"{fp_part}{obfs_clash}, skip-cert-verify: true}}')
+            for usr in users_list:
+                raw_pwd = usr.get('password', '')
+                if not raw_pwd:
+                    continue
+                cl_label = usr.get('name') or tag
+                pwd = urllib.parse.quote(raw_pwd, safe='')
+                hy_url = f"hysteria2://{pwd}@{uri_ip}:{port}?insecure=1&sni={sni_hy}&pinSHA256={fp}&mport=20000-50000{obfs_q}#{urllib.parse.quote(cl_label)}"
+                sub_links.append(hy_url)
+                print(f"  [{cl_label}] {hy_url}")
+                print(f'    [Clash/Mihomo] - {{name: {json.dumps(cl_label, ensure_ascii=False)}, type: hysteria2, server: "{server_ip}", port: {port}, password: {json.dumps(raw_pwd, ensure_ascii=False)}, ports: "20000-50000", sni: "{sni_hy}"{fp_part}{obfs_clash}, skip-cert-verify: true}}')
+                if len(users_list) <= 3:
+                    print_qr(hy_url)
+                if export_v6:
+                    hy_url_v6 = hy_url.replace(f"@{uri_ip}:{port}?", f"@[{server_ipv6}]:{port}?", 1) + "-v6%E5%A4%87%E7%94%A8%E5%85%A5%E5%8F%A3"
+                    print(f"  [{cl_label}-v6备用入口] {hy_url_v6}")
+                    print(f'    [Clash/Mihomo] - {{name: {json.dumps(cl_label + "-v6备用入口", ensure_ascii=False)}, type: hysteria2, server: "{server_ipv6}", port: {port}, password: {json.dumps(raw_pwd, ensure_ascii=False)}, ports: "20000-50000", sni: "{sni_hy}"{fp_part}{obfs_clash}, skip-cert-verify: true}}')
+                found += 1
             if spki:
                 print(f"    (client.json certificate_public_key_sha256: {spki})")
-            found += 1
         elif t == 'shadowsocks':
             method = inb.get('method', '')
             pwd = inb.get('password', '')
@@ -1188,9 +1216,13 @@ esac
 # ------------------------------------------------------------------------------
 # 阶段一：系统底层优化、Swap 气囊、默认封禁出站 TCP 25、日志收敛、Fail2ban 与高并发内核栈
 # ------------------------------------------------------------------------------
-echo "[1/4] 更新系统组件并安装基础依赖..."
+echo "[1/4] 检查并安装基础依赖..."
 export DEBIAN_FRONTEND=noninteractive
-apt-get -o DPkg::Lock::Timeout=60 update -y && apt-get -o DPkg::Lock::Timeout=60 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" upgrade -y
+if [ ! -f /etc/sing-box/config.json ]; then
+    apt-get -o DPkg::Lock::Timeout=60 update -y && apt-get -o DPkg::Lock::Timeout=60 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" upgrade -y
+else
+    apt-get -o DPkg::Lock::Timeout=60 update -y >/dev/null 2>&1 || true
+fi
 apt-get -o DPkg::Lock::Timeout=60 install -y curl wget tar chrony iptables nftables iptables-persistent fail2ban python3 python3-systemd openssl qrencode || \
   apt-get -o DPkg::Lock::Timeout=60 install -y curl wget tar chrony iptables nftables iptables-persistent fail2ban python3 openssl
 
@@ -1236,7 +1268,13 @@ table inet smtp_guard {
     }
 }
 EOF
-    nft -f /etc/nftables.d/smtp-guard.nft 2>/dev/null || true
+    if ! nft -f /etc/nftables.d/smtp-guard.nft 2>/dev/null; then
+        echo "  [警告] nftables 加载 smtp-guard 失败，尝试回退 iptables 封禁出站 TCP 25..." >&2
+        if command -v iptables >/dev/null 2>&1; then
+            iptables -C OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null || iptables -A OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null || true
+            ip6tables -C OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null || ip6tables -A OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null || true
+        fi
+    fi
     cat << 'EOF' > /etc/systemd/system/smtp-guard.service
 [Unit]
 Description=Block Outbound TCP 25 (SMTP Anti-Spam)
@@ -1373,18 +1411,30 @@ case "$ARCH_INFO" in
     *)              echo "[错误] 暂不支持架构: ${ARCH_INFO}"; exit 1 ;;
 esac
 
-SB_DL_DIR="${SCRIPT_TMPDIR}/sb-dl"
-mkdir -p /etc/sing-box "$SB_DL_DIR"
-curl -fsSL --connect-timeout 15 --max-time 180 --retry 2 --retry-delay 2 -o "${SB_DL_DIR}/sb.tar.gz" "https://github.com/SagerNet/sing-box/releases/download/v${SB_VERSION}/sing-box-${SB_VERSION}-linux-${SB_ARCH}.tar.gz"
-tar -xzf "${SB_DL_DIR}/sb.tar.gz" -C "$SB_DL_DIR"
-install -m 755 "${SB_DL_DIR}/sing-box-${SB_VERSION}-linux-${SB_ARCH}/sing-box" /usr/local/bin/sing-box.new && mv -f /usr/local/bin/sing-box.new /usr/local/bin/sing-box
-rm -rf "$SB_DL_DIR"
+mkdir -p /etc/sing-box
+if [ -x /usr/local/bin/sing-box ] && /usr/local/bin/sing-box version 2>/dev/null | grep -Fq "sing-box version ${SB_VERSION}"; then
+    echo "  -> 检测到 sing-box v${SB_VERSION} 已就位，跳过重复下载。"
+else
+    SB_DL_DIR="${SCRIPT_TMPDIR}/sb-dl"
+    mkdir -p "$SB_DL_DIR"
+    curl -fsSL --connect-timeout 15 --max-time 180 --retry 2 --retry-delay 2 -o "${SB_DL_DIR}/sb.tar.gz" "https://github.com/SagerNet/sing-box/releases/download/v${SB_VERSION}/sing-box-${SB_VERSION}-linux-${SB_ARCH}.tar.gz"
+    tar -xzf "${SB_DL_DIR}/sb.tar.gz" -C "$SB_DL_DIR"
+    install -m 755 "${SB_DL_DIR}/sing-box-${SB_VERSION}-linux-${SB_ARCH}/sing-box" /usr/local/bin/sing-box.new && mv -f /usr/local/bin/sing-box.new /usr/local/bin/sing-box
+    rm -rf "$SB_DL_DIR"
+fi
+
+# 复用检测：若目标端口已存在同类型入站且证书已就位，绝不重签覆盖（防止踢断已锁指纹的老客户）
+REUSING_PORT_CERT=0
+if [ -f /etc/sing-box/config.json ]; then
+    REUSING_PORT_CERT=$(MODE="$MODE" LISTEN_PORT="$LISTEN_PORT" python3 -c "import os,json; c=json.load(open('/etc/sing-box/config.json')); p=int(os.environ['LISTEN_PORT']); m=os.environ['MODE']; print(1 if any(i.get('listen_port')==p and ((m=='2' and i.get('type')=='vless' and i.get('tls',{}).get('enabled') and not i.get('tls',{}).get('reality',{}).get('enabled')) or (m=='3' and i.get('type')=='hysteria2')) for i in c.get('inbounds',[])) else 0)" 2>/dev/null || echo 0)
+fi
 
 if [ "$MODE" = "2" ]; then
     NEED_SB_CF="0"
     if [ ! -f /etc/sing-box/cf.crt ] || [ ! -f /etc/sing-box/cf.key ]; then
         NEED_SB_CF="1"
-    elif ! openssl x509 -in /etc/sing-box/cf.crt -noout -subject 2>/dev/null | grep -Fq "CN = ${CF_DOMAIN}" && \
+    elif [ "$REUSING_PORT_CERT" != "1" ] && \
+         ! openssl x509 -in /etc/sing-box/cf.crt -noout -subject 2>/dev/null | grep -Fq "CN = ${CF_DOMAIN}" && \
          ! openssl x509 -in /etc/sing-box/cf.crt -noout -subject 2>/dev/null | grep -Fq "CN=${CF_DOMAIN}"; then
         NEED_SB_CF="1"
     fi
@@ -1399,7 +1449,7 @@ fi
 if [ "$MODE" = "3" ]; then
     HY2_SNI="${HY2_SNI:-addons.mozilla.org}"
     CUR_HY2_CN=$(openssl x509 -in /etc/sing-box/server.crt -noout -subject 2>/dev/null | sed -n 's/.*CN[[:space:]]*=[[:space:]]*\([^,/]*\).*/\1/p' || true)
-    if [ ! -f /etc/sing-box/server.crt ] || [ ! -f /etc/sing-box/server.key ] || [ "$CUR_HY2_CN" != "$HY2_SNI" ]; then
+    if [ ! -f /etc/sing-box/server.crt ] || [ ! -f /etc/sing-box/server.key ] || { [ "$REUSING_PORT_CERT" != "1" ] && [ "$CUR_HY2_CN" != "$HY2_SNI" ]; }; then
         openssl ecparam -genkey -name secp384r1 -out /etc/sing-box/server.key
         openssl req -new -x509 -days 3650 -key /etc/sing-box/server.key -out /etc/sing-box/server.crt \
           -subj "/CN=${HY2_SNI}" -addext "subjectAltName=DNS:${HY2_SNI}" 2>/dev/null
@@ -1569,8 +1619,10 @@ if mode == '1' and submode == '2':
 
 elif mode == '1':
     pre = node_prefix or "SB-VLESS-REALITY"
+    pre_existing_users = []
     if reused_inb is not None:
-        ex_names = {u.get('name', '') for u in reused_inb.get('users', [])}
+        pre_existing_users = [u.get('name', '') for u in reused_inb.get('users', []) if u.get('name')]
+        ex_names = set(pre_existing_users)
         new_user_names = make_names(pre, ex_names)
         new_users = [{"name": nm, "uuid": str(uuid.uuid4()), "flow": "xtls-rprx-vision"} for nm in new_user_names]
         reused_inb.setdefault('users', []).extend(new_users)
@@ -1578,6 +1630,18 @@ elif mode == '1':
         sni = reused_inb.get('tls', {}).get('server_name', sni)
         sid = (rs.get('short_id') or [''])[0]
         pub = meta.get(inb_tag, {}).get('pbk', '')
+        if not pub and rs.get('private_key'):
+            try:
+                _pk = rs['private_key']
+                _raw = base64.urlsafe_b64decode(_pk + '=' * (-len(_pk) % 4))
+                _der = bytes.fromhex('302e020100300506032b656e04220420') + _raw
+                _pder = subprocess.check_output(['openssl', 'pkey', '-inform', 'DER', '-pubout', '-outform', 'DER'], input=_der)
+                pub = base64.urlsafe_b64encode(_pder[-32:]).decode().rstrip('=')
+            except Exception:
+                pub = ''
+        if not pub:
+            raise SystemExit(f"[错误] 复用 REALITY 入站 {inb_tag} 时无法从 .meta.json 或 private_key 推导公钥 pbk！")
+        meta[inb_tag] = {"pbk": pub}
         print("REUSED_EXISTING=1")
     else:
         kp = subprocess.check_output(['/usr/local/bin/sing-box', 'generate', 'reality-keypair'], text=True)
@@ -1608,17 +1672,19 @@ elif mode == '1':
         meta[inb_tag] = {"pbk": pub}
     print("RESULT_TYPE=LINK")
     for uo in new_users:
-        lnk = f"vless://{uo['uuid']}@{uri_ip}:{port}?type=tcp&security=reality&pbk={pub}&fp=chrome&sni={sni}&sid={sid}&flow=xtls-rprx-vision#{urllib.parse.quote(uo['name'])}"
-        share_items.append((uo['name'], lnk))
-        safe_nm = uo['name'].replace('"', '\\"')
-        print(f'CLASH_YAML_ITEM={uo["name"]}|- {{name: "{safe_nm}", type: vless, server: "{server_ip}", port: {port}, uuid: "{uo["uuid"]}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pub}", short-id: "{sid}", support-x25519mlkem768: true}}, client-fingerprint: chrome}}')
-        loon_nm = uo['name'].replace('=', '-').replace(',', '-')
-        print(f'LOON_ITEM={uo["name"]}|{loon_nm} = VLESS, {server_ip}, {port}, "{uo["uuid"]}", transport=tcp, flow=xtls-rprx-vision, public-key="{pub}", short-id={sid}, over-tls=true, sni={sni}, tls-profile=chrome147, udp=true')
+        nm_c = uo['name'].replace('\t', ' ').replace('\r', '').replace('\n', '')
+        lnk = f"vless://{uo['uuid']}@{uri_ip}:{port}?type=tcp&security=reality&pbk={pub}&fp=chrome&sni={sni}&sid={sid}&flow=xtls-rprx-vision#{urllib.parse.quote(nm_c)}"
+        share_items.append((nm_c, lnk))
+        print(f'CLASH_YAML_ITEM={nm_c}\t- {{name: {json.dumps(nm_c, ensure_ascii=False)}, type: vless, server: "{server_ip}", port: {port}, uuid: "{uo["uuid"]}", udp: true, tls: true, flow: xtls-rprx-vision, servername: "{sni}", reality-opts: {{public-key: "{pub}", short-id: "{sid}", support-x25519mlkem768: true}}, client-fingerprint: chrome}}')
+        loon_nm = nm_c.replace('=', '-').replace(',', '-')
+        print(f'LOON_ITEM={nm_c}\t{loon_nm} = VLESS, {server_ip}, {port}, "{uo["uuid"]}", transport=tcp, flow=xtls-rprx-vision, public-key="{pub}", short-id={sid}, over-tls=true, sni={sni}, tls-profile=chrome147, udp=true')
 
 elif mode == '2':
     pre = node_prefix or "SB-CF-WS"
+    pre_existing_users = []
     if reused_inb is not None:
-        ex_names = {u.get('name', '') for u in reused_inb.get('users', [])}
+        pre_existing_users = [u.get('name', '') for u in reused_inb.get('users', []) if u.get('name')]
+        ex_names = set(pre_existing_users)
         new_user_names = make_names(pre, ex_names)
         new_users = [{"name": nm, "uuid": str(uuid.uuid4())} for nm in new_user_names]
         reused_inb.setdefault('users', []).extend(new_users)
@@ -1648,22 +1714,25 @@ elif mode == '2':
         })
     print("RESULT_TYPE=LINK")
     for uo in new_users:
-        lnk = f"vless://{uo['uuid']}@{cf_domain}:{port}?type=ws&security=tls&path=%2Fvless-ws&host={cf_domain}&sni={cf_domain}&alpn=http%2F1.1&fp=chrome#{urllib.parse.quote(uo['name'])}"
-        share_items.append((uo['name'], lnk))
-        safe_nm = uo['name'].replace('"', '\\"')
-        print(f'CLASH_YAML_ITEM={uo["name"]}|- {{name: "{safe_nm}", type: vless, server: "{cf_domain}", port: {port}, uuid: "{uo["uuid"]}", udp: true, tls: true, servername: "{cf_domain}", network: ws, ws-opts: {{path: "/vless-ws", headers: {{Host: "{cf_domain}"}}}}, client-fingerprint: chrome}}')
+        nm_c = uo['name'].replace('\t', ' ').replace('\r', '').replace('\n', '')
+        lnk = f"vless://{uo['uuid']}@{cf_domain}:{port}?type=ws&security=tls&path=%2Fvless-ws&host={cf_domain}&sni={cf_domain}&alpn=http%2F1.1&fp=chrome#{urllib.parse.quote(nm_c)}"
+        share_items.append((nm_c, lnk))
+        print(f'CLASH_YAML_ITEM={nm_c}\t- {{name: {json.dumps(nm_c, ensure_ascii=False)}, type: vless, server: "{cf_domain}", port: {port}, uuid: "{uo["uuid"]}", udp: true, tls: true, servername: "{cf_domain}", network: ws, ws-opts: {{path: "/vless-ws", headers: {{Host: "{cf_domain}"}}}}, client-fingerprint: chrome}}')
 
 elif mode == '3':
     pre = node_prefix or "SB-Hy2"
+    pre_existing_users = []
     fp = subprocess.check_output(['openssl', 'x509', '-in', '/etc/sing-box/server.crt', '-noout', '-sha256', '-fingerprint'], text=True).split('=', 1)[1].strip()
     pub_pem = subprocess.check_output(['openssl', 'x509', '-in', '/etc/sing-box/server.crt', '-pubkey', '-noout'])
     pub_der = subprocess.check_output(['openssl', 'pkey', '-pubin', '-outform', 'der'], input=pub_pem)
     spki = base64.b64encode(hashlib.sha256(pub_der).digest()).decode()
     if reused_inb is not None:
-        ex_names = {u.get('name', '') for u in reused_inb.get('users', [])}
+        pre_existing_users = [u.get('name', '') for u in reused_inb.get('users', []) if u.get('name')]
+        ex_names = set(pre_existing_users)
         new_user_names = make_names(pre, ex_names)
         new_users = [{"name": nm, "password": ''.join(secrets.choice('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') for _ in range(16))} for nm in new_user_names]
         reused_inb.setdefault('users', []).extend(new_users)
+        hy2_sni = reused_inb.get('tls', {}).get('server_name') or hy2_sni
         _ex_obfs = reused_inb.get('obfs') or {}
         hy2_obfs_pass = _ex_obfs.get('password', '') if _ex_obfs.get('type') == 'salamander' else ''
         print("REUSED_EXISTING=1")
@@ -1697,23 +1766,21 @@ elif mode == '3':
     # 自签证书需 insecure=1 / skip-cert-verify: true 跳过 CA 链校验，同时保留 pinSHA256 / fingerprint 严格锁定指纹
     fp_part = f', fingerprint: "{fp}"' if fp else ''
     obfs_q = f"&obfs=salamander&obfs-password={urllib.parse.quote(hy2_obfs_pass, safe='')}" if hy2_obfs_pass else ''
-    obfs_clash = f', obfs: salamander, obfs-password: "{hy2_obfs_pass}"' if hy2_obfs_pass else ''
+    obfs_clash = f', obfs: salamander, obfs-password: {json.dumps(hy2_obfs_pass, ensure_ascii=False)}' if hy2_obfs_pass else ''
     for uo in new_users:
-        lnk = f"hysteria2://{uo['password']}@{uri_ip}:{port}?insecure=1&sni={hy2_sni}&pinSHA256={fp}&mport=20000-50000{obfs_q}#{urllib.parse.quote(uo['name'])}"
-        share_items.append((uo['name'], lnk))
-        safe_nm = uo['name'].replace('"', '\\"')
-        print(f'CLASH_YAML_ITEM={uo["name"]}|- {{name: "{safe_nm}", type: hysteria2, server: "{server_ip}", port: {port}, password: "{uo["password"]}", ports: "20000-50000", sni: "{hy2_sni}"{fp_part}{obfs_clash}, skip-cert-verify: true}}')
+        nm_c = uo['name'].replace('\t', ' ').replace('\r', '').replace('\n', '')
+        lnk = f"hysteria2://{uo['password']}@{uri_ip}:{port}?insecure=1&sni={hy2_sni}&pinSHA256={fp}&mport=20000-50000{obfs_q}#{urllib.parse.quote(nm_c)}"
+        share_items.append((nm_c, lnk))
+        print(f'CLASH_YAML_ITEM={nm_c}\t- {{name: {json.dumps(nm_c, ensure_ascii=False)}, type: hysteria2, server: "{server_ip}", port: {port}, password: "{uo["password"]}", ports: "20000-50000", sni: "{hy2_sni}"{fp_part}{obfs_clash}, skip-cert-verify: true}}')
     print(f"SPKI_SHA256={spki}")
 
 for _nm, _lnk in share_items:
-    print(f"SHARE_LINK_ITEM={_nm}|{_lnk}")
+    print(f"SHARE_LINK_ITEM={_nm}\t{_lnk}")
 if len(share_items) == 1:
     print(f"SHARE_LINK={share_items[0][1]}")
-with open(meta_path, 'w', encoding='utf-8') as mf:
-    json.dump(meta, mf, indent=2, ensure_ascii=False)
-os.chmod(meta_path, 0o600)
 
 relay_rules = []
+reused_direct_split = False
 active_inb_tags = {i.get('tag') for i in inbounds if i.get('tag')}
 active_out_tags = {o.get('tag') for o in outbounds if o.get('tag')}
 for r in cfg.get('route', {}).get('rules', []):
@@ -1724,6 +1791,15 @@ for r in cfg.get('route', {}).get('rules', []):
         inb_val = r.get('inbound')
         inb_list = [inb_val] if isinstance(inb_val, str) else (inb_val if isinstance(inb_val, list) else None)
         if inb_list:
+            # 若在已绑整端口落地的端口上追加直连客户，自动将原整端口规则下沉为老客户 auth_user 规则，防止新直连客户被静默劫持进老落地
+            if reused_inb is not None and (not relay_tag) and inb_tag in inb_list:
+                others = [t for t in inb_list if t != inb_tag and t not in removed_tags and t in active_inb_tags]
+                if others:
+                    relay_rules.append({"inbound": others, "action": "route", "outbound": r['outbound']})
+                if locals().get('pre_existing_users'):
+                    relay_rules.append({"auth_user": locals()['pre_existing_users'], "action": "route", "outbound": r['outbound']})
+                reused_direct_split = True
+                continue
             kept = [t for t in inb_list if (reused_inb is not None or t != inb_tag) and t not in removed_tags and t in active_inb_tags]
             if kept:
                 relay_rules.append({"inbound": kept, "action": "route", "outbound": r['outbound']})
@@ -1734,7 +1810,7 @@ if relay_tag:
         relay_rules.append({"inbound": [inb_tag], "action": "route", "outbound": relay_tag})
 
 relayed_inb_set = {t for rr in relay_rules for t in rr.get('inbound', [])}
-has_direct_inb = bool(active_inb_tags - relayed_inb_set)
+has_direct_inb = bool(active_inb_tags - relayed_inb_set) or reused_direct_split
 
 rules = [
     {"action": "sniff"},
@@ -1782,6 +1858,11 @@ subprocess.check_call(['/usr/local/bin/sing-box', 'check', '-c', tmp_cfg], stdou
 if os.path.exists(cfg_path):
     os.replace(cfg_path, cfg_path + '.bak')
 os.replace(tmp_cfg, cfg_path)
+tmp_meta = meta_path + '.new'
+with open(tmp_meta, 'w', encoding='utf-8') as mf:
+    json.dump(meta, mf, indent=2, ensure_ascii=False)
+os.chmod(tmp_meta, 0o600)
+os.replace(tmp_meta, meta_path)
 PYEOF
 chmod 700 /etc/sing-box && chmod 600 /etc/sing-box/config.json
 
@@ -1903,7 +1984,17 @@ OOMScoreAdjust=-500
 [Install]
 WantedBy=multi-user.target
 EOF
-systemctl daemon-reload && systemctl enable --now sing-box && systemctl restart sing-box
+systemctl daemon-reload && systemctl enable sing-box && systemctl restart sing-box
+sleep 1
+if ! systemctl is-active --quiet sing-box; then
+    echo "[错误] sing-box 重启后未能保持运行，正在输出日志并自动回滚旧配置..." >&2
+    journalctl -u sing-box -n 20 --no-pager >&2 || true
+    if [ -f /etc/sing-box/config.json.bak ]; then
+        cp -f /etc/sing-box/config.json.bak /etc/sing-box/config.json
+        systemctl restart sing-box 2>/dev/null || true
+    fi
+    exit 1
+fi
 
 echo ""
 printf "  ${GREEN}──────────────────────────────────────────────────────────${R}\n"
@@ -1919,7 +2010,7 @@ if [ -f /tmp/sb_result.txt ]; then
         if [ "$SB_CNT" -le 1 ]; then
             printf "  ${GREEN}【客户端导入链接】${R}${DIM}（请先关掉客户端顶部总开关再测速！）：${R}\n"
             SB_URL=$(grep "^SHARE_LINK=" /tmp/sb_result.txt | cut -d'=' -f2- || true)
-            [ -z "$SB_URL" ] && SB_URL=$(grep "^SHARE_LINK_ITEM=" /tmp/sb_result.txt | head -n 1 | cut -d'|' -f2- || true)
+            [ -z "$SB_URL" ] && SB_URL=$(grep "^SHARE_LINK_ITEM=" /tmp/sb_result.txt | head -n 1 | cut -f2- || true)
             printf "  ${WHITE}%s${R}\n" "${SB_URL}"
             if command -v qrencode >/dev/null 2>&1 && [ -n "$SB_URL" ]; then
                 printf "  ${CYAN}【手机扫码导入（Shadowrocket / v2rayNG / Stash）】：${R}\n"
@@ -1936,7 +2027,7 @@ if [ -f /tmp/sb_result.txt ]; then
         else
             printf "  ${GREEN}【本次批量生成 %s 个客户链接】${R}${DIM}（已自动追加至端口 %s，不覆盖原客户）：${R}\n" "${SB_CNT}" "${LISTEN_PORT}"
             IDX_S=0
-            while IFS='|' read -r _sn _su; do
+            while IFS=$'\t' read -r _sn _su; do
                 _sn="${_sn#SHARE_LINK_ITEM=}"
                 [ -z "$_su" ] && continue
                 IDX_S=$((IDX_S + 1))
@@ -1954,14 +2045,14 @@ if [ -f /tmp/sb_result.txt ]; then
     fi
     if grep -q "^CLASH_YAML_ITEM=" /tmp/sb_result.txt; then
         printf "\n  ${CYAN}【Clash / Mihomo 节点配置（直接复制贴入 proxies，可搭配 vps-clash-runbook 零泄露分流）】：${R}\n"
-        while IFS='|' read -r _scm _scy; do
+        while IFS=$'\t' read -r _scm _scy; do
             [ -z "$_scy" ] && continue
             printf "  ${WHITE}%s${R}\n" "$_scy"
         done < <(grep "^CLASH_YAML_ITEM=" /tmp/sb_result.txt)
     fi
     if grep -q "^LOON_ITEM=" /tmp/sb_result.txt; then
         printf "\n  ${CYAN}【Loon 原生节点配置（直接贴入 [Proxy]）】：${R}\n"
-        while IFS='|' read -r _slm _sly; do
+        while IFS=$'\t' read -r _slm _sly; do
             [ -z "$_sly" ] && continue
             printf "  ${WHITE}%s${R}\n" "$_sly"
         done < <(grep "^LOON_ITEM=" /tmp/sb_result.txt)
