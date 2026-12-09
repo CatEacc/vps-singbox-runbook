@@ -49,3 +49,61 @@ jobs:
           "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box" version
           "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box" check -c client.json
           echo "client.json passed sing-box v1.14.8 check"
+
+      - name: End-to-end & property regression tests (PYEOF + port-reuse + Mode 5 multi-user export)
+        run: |
+          sudo install -m 755 "/tmp/sing-box-1.14.8-linux-amd64/sing-box" /usr/local/bin/sing-box
+          sudo mkdir -p /etc/sing-box
+          sudo python3 - << 'PY'
+          import json, os, re, subprocess
+
+          sb_src = open("singbox.sh", encoding="utf-8").read()
+          pyeof = re.search(r"python3\s+-\s*<<\s*'PYEOF'[^\n]*\n(.*?)\nPYEOF\b", sb_src, re.S).group(1)
+          sbexp = re.search(r"python3\s+-\s*<<\s*'SBEXPPY'[^\n]*\n(.*?)\nSBEXPPY\b", sb_src, re.S).group(1)
+
+          base_env = os.environ.copy()
+          base_env.update({
+              "MODE": "1",
+              "SUBMODE": "1",
+              "LISTEN_PORT": "443",
+              "REALITY_SNI": "www.gentoo.org",
+              "HY2_SNI": "addons.mozilla.org",
+              "CF_DOMAIN": "",
+              "HY2_BRUTAL": "n",
+              "HY2_OBFS": "n",
+              "SERVER_IP": "203.0.113.20",
+              "ENABLE_RELAY": "y",
+              "RES_PROTO": "socks",
+              "RES_IP": "198.51.100.8",
+              "RES_PORT": "1080",
+              "RES_USER": "",
+              "RES_SS_PASS": "",
+              "NODE_PREFIX": "VIP|SB",
+              "CLIENT_COUNT": "2",
+              "CLIENT_REMARKS": 'u1,u"2',
+          })
+          out1 = subprocess.check_output(["python3", "-c", pyeof], env=base_env, text=True)
+          assert "SHARE_LINK_ITEM=VIP|SB-u1\tvless://" in out1, out1
+          assert 'CLASH_YAML_ITEM=VIP|SB-u"2\t' in out1, out1
+
+          # Delete .meta.json and re-run on same port with ENABLE_RELAY=n: must derive pbk & split old relay to auth_user
+          os.remove("/etc/sing-box/.meta.json")
+          env2 = base_env.copy()
+          env2.update({"ENABLE_RELAY": "n", "CLIENT_COUNT": "1", "CLIENT_REMARKS": "direct_u3"})
+          out2 = subprocess.check_output(["python3", "-c", pyeof], env=env2, text=True)
+          assert "REUSED_EXISTING=1" in out2, out2
+          assert "pbk=&" not in out2 and "pbk=" in out2, out2
+          cfg = json.load(open("/etc/sing-box/config.json", encoding="utf-8"))
+          rules = cfg["route"]["rules"]
+          assert any(r.get("auth_user") == ["VIP|SB-u1", 'VIP|SB-u"2'] and str(r.get("outbound", "")).startswith("out-res-") for r in rules), rules
+          assert not any(r.get("inbound") == ["in-vless-443"] for r in rules), rules
+          subprocess.check_call(["/usr/local/bin/sing-box", "check", "-c", "/etc/sing-box/config.json"])
+
+          # Mode 5 export must output ALL 3 users
+          exp_env = os.environ.copy()
+          exp_env.update({"SERVER_IP": "203.0.113.20", "SERVER_IPV6": "", "EXPORT_V6": "0"})
+          exp_out = subprocess.check_output(["python3", "-c", sbexp], env=exp_env, text=True)
+          for expected in ("VIP|SB-u1", 'VIP|SB-u"2', "VIP|SB-direct_u3"):
+              assert expected in exp_out, f"Mode 5 missing {expected}:\n{exp_out}"
+          print("sing-box PYEOF + port-reuse direct split + pbk derivation + Mode 5 multi-user export tests OK")
+          PY
