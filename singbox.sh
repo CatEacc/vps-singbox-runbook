@@ -210,12 +210,47 @@ try:
         with ctx.wrap_socket(sock, server_hostname=h) as ss:
             rtt = (time.monotonic() - t0) * 1000
             ver, alpn = ss.version(), ss.selected_alpn_protocol()
-    is_cf = False
+    http_code = 0
+    location = ""
+    cdn = "Direct"
     try:
-        conn = http.client.HTTPSConnection(h, timeout=2.5)
+        conn = http.client.HTTPSConnection(h, timeout=3.0)
         conn.request("HEAD", "/", headers={"User-Agent": "Mozilla/5.0"})
-        hdrs = {k.lower(): v for k, v in conn.getresponse().getheaders()}
-        is_cf = ('cf-ray' in hdrs) or ('cloudflare' in hdrs.get('server', '').lower())
+        resp = conn.getresponse()
+        http_code = resp.status
+        hdrs = {k.lower(): v for k, v in resp.getheaders()}
+        location = hdrs.get("location", "")
+        conn.close()
+        srv = hdrs.get("server", "").lower()
+        via = hdrs.get("via", "").lower()
+        served = hdrs.get("x-served-by", "").lower()
+        if "cf-ray" in hdrs or "cf-cache-status" in hdrs or "cloudflare" in srv:
+            cdn = "CF"
+        elif "x-akamai-transformed" in hdrs or "akamai-grn" in hdrs or "akamai" in srv:
+            cdn = "Akamai"
+        elif "x-fastly-request-id" in hdrs or "fastly-restarts" in hdrs or "fastly" in srv or "cache-" in served:
+            cdn = "Fastly"
+        elif "x-amz-cf-id" in hdrs or "x-amz-cf-pop" in hdrs or "cloudfront" in via or "cloudfront" in srv:
+            cdn = "CloudFront"
+        elif any(k in hdrs for k in ("x-iinfo", "x-sucuri-id", "x-azure-ref", "x-vercel-id", "x-nf-request-id", "x-pantheon-styx-hostname")):
+            cdn = "OtherCDN"
+        if cdn == "Direct":
+            try:
+                dreq = urllib.request.Request(f"https://dns.google/resolve?name={h}&type=A", headers={"User-Agent": "CatEacc-SNI-Check/2.0"})
+                doh = json.loads(urllib.request.urlopen(dreq, timeout=2.5).read().decode("utf-8", errors="ignore"))
+                cnames = " ".join(a.get("data", "").lower() for a in doh.get("Answer", []) if a.get("type") == 5)
+                if "cloudflare" in cnames:
+                    cdn = "CF"
+                elif any(k in cnames for k in ("akamai", "edgekey", "edgesuite", "akamaiedge", "akadns")):
+                    cdn = "Akamai"
+                elif "fastly" in cnames:
+                    cdn = "Fastly"
+                elif "cloudfront" in cnames:
+                    cdn = "CloudFront"
+                elif any(k in cnames for k in ("incapdns", "imperva", "edgecast", "azureedge", "azurefd", "pantheonsite", "stackpath", "cdn77", "bunnycdn", "sucuri", "adobeaemcloud")):
+                    cdn = "OtherCDN"
+            except Exception:
+                pass
     except Exception:
         pass
     cn_note = "国内探针暂跳过"
@@ -265,14 +300,14 @@ try:
         warns.append(f"TLS={ver}(非TLSv1.3)")
     if alpn != "h2":
         warns.append(f"ALPN={alpn}(非h2)")
-    if is_cf:
-        warns.append("背后套了 Cloudflare CDN，易被扫作免费 CF 反代 IP")
+    if cdn != "Direct":
+        warns.append(f"背后套了 {cdn} 公共 CDN，不建议用于 REALITY")
     if cn_warn:
         warns.append(cn_warn)
     if warns:
         print(f"WARN|{'; '.join(warns)} ({ver}+{alpn}, {rtt:.1f} ms)")
     else:
-        print(f"OK|{ver} + {alpn} | 非 CF | {cn_note} ({rtt:.1f} ms)")
+        print(f"OK|{ver} + {alpn} | 纯源站(Direct) | {cn_note} ({rtt:.1f} ms)")
 except Exception as e:
     print(f"WARN|{e}")
 CHKPY
@@ -300,75 +335,63 @@ import os, ssl, socket, time
 from concurrent.futures import ThreadPoolExecutor
 
 GLOBAL_POOL = [
-    ("www.gentoo.org",     "Gentoo Linux 官网"),
     ("www.openssl.org",    "OpenSSL 加密库官网"),
     ("www.debian.org",     "Debian Linux 官网"),
-    ("www.kernel.org",     "Linux 内核官网"),
-    ("addons.mozilla.org", "Firefox 扩展商店"),
+    ("www.postgresql.org", "PostgreSQL 开源数据库"),
+    ("archlinux.org",      "Arch Linux 官网"),
 ]
 REGIONAL = {
     "US": ("美国", [
-        ("www.ebay.com",     "eBay 国际电商"),
-        ("www.airbnb.com",   "Airbnb 国际民宿"),
-        ("www.ups.com",      "UPS 国际物流"),
-        ("www.stanford.edu", "斯坦福大学官网"),
-        ("www.harvard.edu",  "哈佛大学官网"),
+        ("www.harvard.edu",    "哈佛大学官网"),
+        ("www.washington.edu", "华盛顿大学官网"),
+        ("www.ufl.edu",        "佛罗里达大学官网"),
+        ("www.virginia.edu",   "弗吉尼亚大学官网"),
+        ("mirror.xtom.com",    "美国 xTom 开源镜像站"),
     ]),
     "CA": ("加拿大", [
-        ("www.utoronto.ca", "多伦多大学官网"),
-        ("www.ubc.ca",      "英属哥伦比亚大学"),
-        ("www.ebay.com",    "eBay 国际电商"),
-        ("www.airbnb.com",  "Airbnb 国际民宿"),
-        ("www.ups.com",     "UPS 国际物流"),
+        ("www.uwo.ca",         "加拿大韦仕敦大学"),
+        ("www.torontomu.ca",   "多伦多都会大学"),
+        ("www.harvard.edu",    "哈佛大学官网"),
+        ("www.washington.edu", "华盛顿大学官网"),
+        ("mirror.xtom.com",    "美国 xTom 开源镜像站"),
     ]),
     "JP": ("日本", [
-        ("www.sony.jp",           "索尼日本官网"),
-        ("www.yahoo.co.jp",       "日本雅虎门户"),
-        ("www.honda.co.jp",       "本田日本官网"),
-        ("www.yamaha.com",        "雅马哈国际官网"),
-        ("www.lovelive-anime.jp", "日本动漫官网"),
+        ("www.yahoo.co.jp",    "日本雅虎门户"),
+        ("www.nii.ac.jp",      "日本国立信息学研究所"),
+        ("www.ynu.ac.jp",      "横滨国立大学"),
     ]),
     "HK": ("香港", [
-        ("www.mandarinoriental.com", "香港文华东方酒店"),
-        ("www.k11musea.com",         "香港 K11 MUSEA"),
-        ("www.pacificplace.com.hk",  "香港太古广场"),
-        ("www.cityu.edu.hk",         "香港城市大学"),
-        ("www.hku.hk",               "香港大学官网"),
+        ("lib.hku.hk",             "香港大学图书馆"),
+        ("www.hkapa.edu",          "香港演艺学院"),
+        ("mirror.xtom.com.hk",     "香港 xTom 开源镜像站"),
+        ("mirror.hk.leaseweb.net", "香港 Leaseweb 镜像站"),
     ]),
     "SG": ("新加坡", [
-        ("www.singtel.com",       "新加坡电信官网"),
-        ("www.changiairport.com", "新加坡樟宜机场"),
-        ("www.nus.edu.sg",        "新加坡国立大学"),
-        ("www.smu.edu.sg",        "新加坡管理大学"),
-        ("www.sutd.edu.sg",       "新加坡科技设计大学"),
+        ("mirror.sg.leaseweb.net", "新加坡 Leaseweb 镜像站"),
+        ("mirror.freedif.org",     "新加坡 FreeDif 镜像站"),
+        ("mirror.sg.gs",           "新加坡 SG.GS 开源镜像"),
+        ("mirror.xtom.sg",         "新加坡 xTom 开源镜像"),
     ]),
     "TW": ("台湾", [
-        ("www.asus.com",     "华硕国际官网"),
-        ("www.msi.com",      "微星国际官网"),
-        ("www.gigabyte.com", "技嘉国际官网"),
-        ("www.evaair.com",   "台湾长荣航空"),
-        ("www.gskill.com",   "台湾芝奇内存"),
+        ("www.twnic.tw",    "台湾网络信息中心"),
+        ("www.pccu.edu.tw", "台湾中国文化大学"),
+        ("www.ncu.edu.tw",  "台湾中央大学"),
     ]),
     "KR": ("韩国", [
-        ("www.naver.com",     "韩国 Naver 门户"),
-        ("www.samsung.com",   "三星国际官网"),
-        ("www.koreanair.com", "大韩航空官网"),
-        ("www.coupang.com",   "韩国 Coupang 电商"),
-        ("www.cj.net",        "韩国 CJ 集团官网"),
+        ("www.ruliweb.com", "韩国 Ruliweb 门户"),
+        ("ftp.kaist.ac.kr", "韩国 KAIST 开源镜像"),
+        ("www.cafe24.com",  "韩国 Cafe24 平台"),
     ]),
     "EU": ("欧洲", [
-        ("www.adidas.com",        "德国阿迪达斯官网"),
-        ("www.sorbonne-universite.fr", "法国索邦大学官网"),
-        ("www.kth.se",                 "瑞典皇家理工学院"),
-        ("www.tudelft.nl",        "荷兰代尔夫特理工"),
-        ("www.postgresql.org",    "PostgreSQL (奥地利)"),
+        ("www.hetzner.com", "德国 Hetzner 官网"),
+        ("www.heise.de",    "德国 Heise 科技媒体"),
+        ("www.kth.se",      "瑞典皇家理工学院"),
     ]),
     "GB": ("英国", [
-        ("www.virginatlantic.com",  "英国维珍航空"),
-        ("www.marksandspencer.com", "英国玛莎百货"),
-        ("www.unilever.com",        "英国联合利华"),
-        ("www.arm.com",             "英国 Arm 架构官网"),
-        ("www.cam.ac.uk",           "剑桥大学官网"),
+        ("www.st-andrews.ac.uk", "英国圣安德鲁斯大学"),
+        ("www.kcl.ac.uk",        "伦敦国王学院"),
+        ("www.lse.ac.uk",        "伦敦政治经济学院"),
+        ("www.nottingham.ac.uk", "英国诺丁汉大学"),
     ]),
 }
 cc = os.environ.get("VPS_CC", "")
@@ -722,7 +745,7 @@ case "$MODE" in
                     fi
                     ;;
                 2) REALITY_SNI="addons.mozilla.org" ;;
-                3) REALITY_SNI="www.gentoo.org" ;;
+                3) REALITY_SNI="www.openssl.org" ;;
                 4)
                     read -rp "$(printf "  ${YELLOW}-> 请输入自定义目标域名: ${R}")" SNI_CUSTOM
                     REALITY_SNI=$(clean_domain "${SNI_CUSTOM:-addons.mozilla.org}")
