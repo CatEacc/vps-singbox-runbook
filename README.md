@@ -13,6 +13,7 @@
 [![Telegram](https://img.shields.io/badge/Telegram-%E7%8C%ABe%2Facc-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/CatCryptoMaster)
 
 <p>
+  <a href="README_EN.md"><b>English</b></a> ·
   <a href="#小白一键执行七大模式交互菜单单进程极低内存"><b>一键脚本</b></a> ·
   <a href="BEGINNER_GUIDE.md"><b>纯小白 5 分钟图文教程（含 NAT 实拍）</b></a> ·
   <a href="https://github.com/CatEacc/vps-xray-runbook/blob/main/SNI_STATUS.md"><b>每日 SNI 存活看板</b></a> ·
