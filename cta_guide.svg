@@ -1,137 +1,156 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 176" width="100%" role="img" aria-label="CatEacc 5 分钟保姆教程 · 四步通关路线 · cateacc.github.io/guide.html">
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="212" viewBox="0 0 880 212" role="img" aria-label="vps-singbox-runbook · 5 分钟保姆教程 · 搭好更要验好">
+  <title>vps-singbox-runbook · 5 分钟保姆教程 · 搭好更要验好</title>
   <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#0b0c10"/>
-      <stop offset="55%" stop-color="#07080c"/>
+      <stop offset="55%" stop-color="#06070a"/>
       <stop offset="100%" stop-color="#0e1017"/>
     </linearGradient>
-    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="bd" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
-      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.09"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.09"/>
       <stop offset="100%" stop-color="#ffffff" stop-opacity="0.22"/>
     </linearGradient>
-    <linearGradient id="titleGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#a1a1aa"/>
-    </linearGradient>
-    <linearGradient id="lineActive" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#71717a"/>
-      <stop offset="65%" stop-color="#e4e4e7"/>
-      <stop offset="100%" stop-color="#ffffff"/>
-    </linearGradient>
-    <radialGradient id="glowSpot" cx="24%" cy="18%" r="55%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.09"/>
+    <radialGradient id="mist" cx="22%" cy="15%" r="58%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.10"/>
       <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </radialGradient>
     <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
       <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#ffffff" stroke-opacity="0.032" stroke-width="1"/>
     </pattern>
     <clipPath id="cardClip">
-      <rect x="1" y="1" width="918" height="174" rx="16"/>
+      <rect x="1" y="1" width="878" height="210" rx="16"/>
     </clipPath>
+    <clipPath id="ctaClip">
+      <rect x="632" y="32" width="216" height="148" rx="12"/>
+    </clipPath>
+    <linearGradient id="shineGrad" x1="0" x2="1">
+      <stop offset="0" stop-color="#09090b" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#09090b" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#09090b" stop-opacity="0"/>
+    </linearGradient>
   </defs>
 
   <style>
-    .font-sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
-    .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Microsoft YaHei", sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
-    .prog-fill {
-      stroke-dasharray: 480;
-      stroke-dashoffset: 480;
-      animation: sweep 7.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-    }
-    @keyframes sweep {
-      0%   { stroke-dashoffset: 480; }
-      18%  { stroke-dashoffset: 320; }
-      42%  { stroke-dashoffset: 160; }
-      66%  { stroke-dashoffset: 0; }
-      88%  { stroke-dashoffset: 0; opacity: 1; }
-      96%  { stroke-dashoffset: 0; opacity: 0.2; }
-      100% { stroke-dashoffset: 480; opacity: 0; }
+    .track { stroke-dasharray: 500; animation: fill 8s linear infinite; }
+    @keyframes fill {
+      0%   { stroke-dashoffset: 500; opacity: 1; }
+      60%  { stroke-dashoffset: 0; opacity: 1; }
+      90%  { stroke-dashoffset: 0; opacity: 1; }
+      100% { stroke-dashoffset: 0; opacity: 0; }
     }
 
-    .n1 { animation: node1 7.2s ease infinite; }
-    .n2 { animation: node2 7.2s ease infinite; }
-    .n3 { animation: node3 7.2s ease infinite; }
-    .n4 { animation: node4 7.2s ease infinite; }
+    .n0 { animation: n0 8s steps(1, end) infinite; }
+    @keyframes n0 { 0% { fill-opacity: 1; } 90% { fill-opacity: 1; } 100% { fill-opacity: 0; } }
+    .l0 { animation: l0 8s ease infinite; }
+    @keyframes l0 { 0% { opacity: .42; } 3%, 90% { opacity: 1; } 100% { opacity: .42; } }
 
-    @keyframes node1 {
-      0%, 88% { fill: #ffffff; stroke: #ffffff; }
-      95%, 100% { fill: #18181b; stroke: #52525b; }
-    }
-    @keyframes node2 {
-      0%, 14% { fill: #18181b; stroke: #52525b; }
-      20%, 88% { fill: #ffffff; stroke: #ffffff; }
-      95%, 100% { fill: #18181b; stroke: #52525b; }
-    }
-    @keyframes node3 {
-      0%, 38% { fill: #18181b; stroke: #52525b; }
-      44%, 88% { fill: #ffffff; stroke: #ffffff; }
-      95%, 100% { fill: #18181b; stroke: #52525b; }
-    }
-    @keyframes node4 {
-      0%, 62% { fill: #18181b; stroke: #52525b; }
-      68%, 88% { fill: #ffffff; stroke: #ffffff; }
-      95%, 100% { fill: #18181b; stroke: #52525b; }
+    .n1 { animation: n1 8s steps(1, end) infinite; }
+    @keyframes n1 { 0% { fill-opacity: 0; } 15% { fill-opacity: 1; } 90% { fill-opacity: 1; } 100% { fill-opacity: 0; } }
+    .l1 { animation: l1 8s ease infinite; }
+    @keyframes l1 { 0%, 14.8% { opacity: .42; } 18%, 90% { opacity: 1; } 100% { opacity: .42; } }
+
+    .n2 { animation: n2 8s steps(1, end) infinite; }
+    @keyframes n2 { 0% { fill-opacity: 0; } 30% { fill-opacity: 1; } 90% { fill-opacity: 1; } 100% { fill-opacity: 0; } }
+    .l2 { animation: l2 8s ease infinite; }
+    @keyframes l2 { 0%, 29.8% { opacity: .42; } 33%, 90% { opacity: 1; } 100% { opacity: .42; } }
+
+    .n3 { animation: n3 8s steps(1, end) infinite; }
+    @keyframes n3 { 0% { fill-opacity: 0; } 45% { fill-opacity: 1; } 90% { fill-opacity: 1; } 100% { fill-opacity: 0; } }
+    .l3 { animation: l3 8s ease infinite; }
+    @keyframes l3 { 0%, 44.8% { opacity: .42; } 48%, 90% { opacity: 1; } 100% { opacity: .42; } }
+
+    .n4 { animation: n4 8s steps(1, end) infinite; }
+    @keyframes n4 { 0% { fill-opacity: 0; } 60% { fill-opacity: 1; } 90% { fill-opacity: 1; } 100% { fill-opacity: 0; } }
+    .l4 { animation: l4 8s ease infinite; }
+    @keyframes l4 { 0%, 59.8% { opacity: .42; } 63%, 90% { opacity: 1; } 100% { opacity: .42; } }
+
+    .vr { transform-box: fill-box; transform-origin: center; animation: vr 8s ease-out infinite; }
+    @keyframes vr {
+      0%, 44.8% { transform: scale(1); opacity: 0; }
+      46%       { opacity: .88; }
+      60%, 100% { transform: scale(2.8); opacity: 0; }
     }
 
-    .live-dot { animation: livePulse 2.4s ease-in-out infinite; }
-    @keyframes livePulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.45; }
+    .ok { animation: ok 8s ease infinite; }
+    @keyframes ok {
+      0%, 60%   { opacity: 0; }
+      64%, 90%  { opacity: 1; }
+      100%      { opacity: 0; }
     }
 
-    .cta-arrow { animation: nudge 2.2s ease-in-out infinite; }
+    .ring { transform-box: fill-box; transform-origin: center; animation: ring 2.2s ease-out infinite; }
+    @keyframes ring {
+      0%   { transform: scale(1); opacity: .52; }
+      100% { transform: scale(1.08, 1.12); opacity: 0; }
+    }
+    .shine { animation: shine 8s ease-in-out infinite; }
+    @keyframes shine {
+      0%, 60%   { transform: translateX(-90px); }
+      76%, 100% { transform: translateX(310px); }
+    }
+    .arrow { animation: nudge 1.25s ease-in-out infinite; }
     @keyframes nudge {
-      0%, 100% { transform: translateX(0px); }
-      50% { transform: translateX(4px); }
+      0%, 100% { transform: translateX(0); }
+      50%      { transform: translateX(6px); }
+    }
+    .live { animation: live 2.2s ease-in-out infinite; }
+    @keyframes live { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; }
+      .ring, .vr { opacity: 0; }
     }
   </style>
 
   <g clip-path="url(#cardClip)">
-    <rect x="1" y="1" width="918" height="174" rx="16" fill="url(#bgGrad)"/>
-    <rect x="1" y="1" width="918" height="174" fill="url(#grid)"/>
-    <rect x="1" y="1" width="918" height="174" fill="url(#glowSpot)"/>
-    <line x1="24" y1="2" x2="896" y2="2" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1"/>
+    <rect x="1" y="1" width="878" height="210" rx="16" fill="url(#bg)"/>
+    <rect x="1" y="1" width="878" height="210" fill="url(#grid)"/>
+    <rect x="1" y="1" width="878" height="210" fill="url(#mist)"/>
+    <line x1="24" y1="2" x2="856" y2="2" stroke="#ffffff" stroke-opacity="0.24" stroke-width="1"/>
   </g>
-  <rect x="1" y="1" width="918" height="174" rx="16" fill="none" stroke="url(#borderGrad)" stroke-width="1.2"/>
+  <rect x="1" y="1" width="878" height="210" rx="16" fill="none" stroke="url(#bd)" stroke-width="1.2"/>
 
-  <g transform="translate(34, 28)">
-    <rect x="0" y="0" width="292" height="22" rx="11" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1"/>
-    <circle class="live-dot" cx="14" cy="11" r="3.2" fill="#4ade80"/>
-    <text x="25" y="15" class="font-mono" font-size="11" fill="#d4d4d8">ZERO-BASE GUIDE · AI AGENT SKILL READY</text>
+  <circle class="live" cx="38" cy="46" r="3.2" fill="#4ade80"/>
+  <text x="49" y="50" class="sans" font-size="13.5" font-weight="500" fill="#a1a1aa">vps-singbox-runbook · sing-box v1.14.8 零弃用 (~20MB) · 支持 AI Agent 代配</text>
+  <text x="32" y="92" class="sans" font-size="29" font-weight="800" fill="#fafafa" letter-spacing="-0.4">256M 小鸡也能稳跑，搭好更要验好</text>
 
-    <text x="0" y="54" class="font-sans" font-size="25" font-weight="800" fill="url(#titleGrad)" letter-spacing="-0.4">5 分钟图文保姆教程 · 搭好更要验好</text>
+  <line x1="56" y1="148" x2="556" y2="148" stroke="#ffffff" stroke-opacity=".20" stroke-width="1.6"/>
+  <line class="track" x1="56" y1="148" x2="556" y2="148" stroke="#ffffff" stroke-width="1.8"/>
 
-    <g transform="translate(0, 92)">
-      <line x1="20" y1="0" x2="500" y2="0" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2" stroke-linecap="round"/>
-      <line class="prog-fill" x1="20" y1="0" x2="500" y2="0" stroke="url(#lineActive)" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="401" y="111" width="60" height="21" rx="4" fill="#ffffff"/>
+  <path d="M427 132l4 5 4-5z" fill="#ffffff"/>
+  <text x="431" y="125.5" class="sans" font-size="11.5" font-weight="700" fill="#09090b" text-anchor="middle">别跳过</text>
 
-      <rect class="n1" x="14" y="-6" width="12" height="12" rx="3" stroke-width="1.6"/>
-      <text x="20" y="24" text-anchor="middle" class="font-sans" font-size="12" font-weight="600" fill="#e4e4e7">一键 / AI 部署</text>
+  <rect class="n0" x="50" y="142" width="12" height="12" rx="2.5" fill="#ffffff" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="56" y="178" class="sans l0" font-size="13.5" font-weight="600" fill="#f4f4f5" text-anchor="middle">一键/AI 部署</text>
 
-      <rect class="n2" x="174" y="-6" width="12" height="12" rx="3" stroke-width="1.6"/>
-      <text x="180" y="24" text-anchor="middle" class="font-sans" font-size="12" font-weight="600" fill="#d4d4d8">客户端防漏</text>
+  <rect class="n1" x="175" y="142" width="12" height="12" rx="2.5" fill="#ffffff" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="181" y="178" class="sans l1" font-size="13.5" font-weight="600" fill="#f4f4f5" text-anchor="middle">35 站纯源 SNI</text>
 
-      <rect class="n3" x="334" y="-6" width="12" height="12" rx="3" stroke-width="1.6"/>
-      <rect x="307" y="-30" width="66" height="18" rx="4" fill="#ffffff"/>
-      <polygon points="336,-12 344,-12 340,-7" fill="#ffffff"/>
-      <text x="340" y="-17.5" text-anchor="middle" class="font-sans" font-size="10.5" font-weight="700" fill="#09090b">防漏必查</text>
-      <text x="340" y="24" text-anchor="middle" class="font-sans" font-size="12" font-weight="600" fill="#d4d4d8">出口纯度体检</text>
+  <rect class="n2" x="300" y="142" width="12" height="12" rx="2.5" fill="#ffffff" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="306" y="178" class="sans l2" font-size="13.5" font-weight="600" fill="#f4f4f5" text-anchor="middle">导入客户端</text>
 
-      <rect class="n4" x="494" y="-6" width="12" height="12" rx="3" stroke-width="1.6"/>
-      <text x="500" y="24" text-anchor="middle" class="font-sans" font-size="12" font-weight="600" fill="#d4d4d8">35 站纯源 SNI</text>
-    </g>
+  <rect class="n3" x="425" y="142" width="12" height="12" rx="2.5" fill="#ffffff" stroke="#ffffff" stroke-width="1.5"/>
+  <rect class="vr" x="425" y="142" width="12" height="12" rx="2.5" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="431" y="178" class="sans l3" font-size="13.5" font-weight="700" fill="#ffffff" text-anchor="middle">防漏体检</text>
+
+  <rect class="n4" x="550" y="142" width="12" height="12" rx="2.5" fill="#ffffff" stroke="#ffffff" stroke-width="1.5"/>
+  <path class="ok" d="M552.5 148l2.5 2.5 4.5-5" fill="none" stroke="#09090b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="556" y="178" class="sans l4" font-size="13.5" font-weight="700" fill="#ffffff" text-anchor="middle">放心用</text>
+
+  <rect class="ring" x="632" y="32" width="216" height="148" rx="12" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+  <rect x="632" y="32" width="216" height="148" rx="12" fill="#ffffff"/>
+  <g clip-path="url(#ctaClip)">
+    <rect class="shine" x="562" y="32" width="76" height="148" fill="url(#shineGrad)"/>
   </g>
-
-  <g transform="translate(656, 22)">
-    <rect x="0" y="0" width="238" height="132" rx="13" fill="#ffffff"/>
-    <text x="22" y="42" class="font-sans" font-size="22" font-weight="800" fill="#09090b" letter-spacing="-0.3">开始学习</text>
-    <text x="22" y="65" class="font-sans" font-size="12.5" font-weight="500" fill="#52525b">零基础图文 · 支持 AI 代配</text>
-    <line x1="22" y1="88" x2="216" y2="88" stroke="#e4e4e7" stroke-width="1"/>
-    <text x="22" y="112" class="font-mono" font-size="11" font-weight="600" fill="#3f3f46">BEGINNER_GUIDE.md</text>
-    <g class="cta-arrow">
-      <path d="M196 108 L212 108 M206 102 L212 108 L206 114" fill="none" stroke="#09090b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    </g>
+  <text x="654" y="88" class="sans" font-size="24" font-weight="800" fill="#09090b" letter-spacing="-0.3">开始学习</text>
+  <text x="654" y="114" class="sans" font-size="13" font-weight="500" fill="#52525b">5 分钟图文保姆教程</text>
+  <text x="654" y="156" class="mono" font-size="11.5" font-weight="600" fill="#3f3f46">BEGINNER_GUIDE.md</text>
+  <g class="arrow">
+    <path d="M798 152h26M815 144l9 8-9 8" fill="none" stroke="#09090b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 </svg>
