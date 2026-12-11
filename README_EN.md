@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="singbox_banner.svg" alt="CatEacc vps-singbox-runbook Banner" width="100%" />
+<a href="BEGINNER_GUIDE.md"><img src="cta_guide.svg" alt="vps-singbox-runbook Banner" width="100%" /></a>
 
 <br />
 
