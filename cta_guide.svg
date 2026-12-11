@@ -129,7 +129,7 @@
   <text x="56" y="178" class="sans l0" font-size="13.5" font-weight="600" fill="#f4f4f5" text-anchor="middle">一键/AI 部署</text>
 
   <rect class="n1" x="175" y="142" width="12" height="12" rx="2.5" fill="#ffffff" stroke="#ffffff" stroke-width="1.5"/>
-  <text x="181" y="178" class="sans l1" font-size="13.5" font-weight="600" fill="#f4f4f5" text-anchor="middle">35 站纯源 SNI</text>
+  <text x="181" y="178" class="sans l1" font-size="13.5" font-weight="600" fill="#f4f4f5" text-anchor="middle">48 站非 CF SNI</text>
 
   <rect class="n2" x="300" y="142" width="12" height="12" rx="2.5" fill="#ffffff" stroke="#ffffff" stroke-width="1.5"/>
   <text x="306" y="178" class="sans l2" font-size="13.5" font-weight="600" fill="#f4f4f5" text-anchor="middle">导入客户端</text>

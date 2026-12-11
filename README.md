@@ -18,7 +18,7 @@
   <a href="README_RU.md"><b>Русский</b></a> ·
   <a href="skills/cateacc-singbox/SKILL.md"><b>AI Agent Skill</b></a> ·
   <a href="BEGINNER_GUIDE.md"><b>5 分钟图文教程（含 NAT 实拍）</b></a> ·
-  <a href="https://github.com/CatEacc/vps-xray-runbook/blob/main/SNI_STATUS.md"><b>35 站纯源 SNI 看板</b></a> ·
+  <a href="https://github.com/CatEacc/vps-xray-runbook/blob/main/SNI_STATUS.md"><b>48 站非 CF 优选 SNI 看板</b></a> ·
   <a href="client.json"><b>client.json</b></a> ·
   <a href="https://cateacc.github.io/"><b>总门户</b></a>
 </p>
@@ -33,7 +33,7 @@
 
 - **极致轻量的独享节点（~20MB 内存）**：单二进制 `systemd` 直跑，兼容 `amd64` / `arm64`（甲骨文 ARM）与 LXC/NAT 小鸡，再也不用担心面板或 Docker 把小内存机器撑爆 OOM。
 - **真正零弃用、零警告的 v1.14.8 配置**：服务端和附带的客户端 [`client.json`](client.json) 均通过官方 `sing-box v1.14.8 check -c` CI 强校验，且重启前自动校验、失败自动回滚 `.bak`。
-- **防封、防拖黑全默认拉满**：内置 **35 站 100% 纯源站 Direct SNI 池**现场并发测速、主机 `nftables` + 路由双层封出站 `TCP 25`、自签 Hy2 自动算好 `pinSHA256` 与 SPKI 公钥锁定防 MITM。
+- **防封、防拖黑全默认拉满**：内置 **48 站非 CF 优选 SNI 池**（严禁免费 Cloudflare / CloudFront，纯源站 + 付费企业 CDN）现场并发测速、主机 `nftables` + 路由双层封出站 `TCP 25`、自签 Hy2 自动算好 `pinSHA256` 与 SPKI 公钥锁定防 MITM。
 - **多端导出开箱即用**：自动吐出通用 `vless://` / `hysteria2://` 链接、二维码、Clash/Mihomo 单行 YAML 与 iOS Loon 原生配置（内置 `tls-profile=chrome147` 后量子指纹）；支持同端口 1–50 多客户按 `auth_user` 精准分流第三方住宅代理。
 
 ---
@@ -65,7 +65,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 
 #### 方式 B：一行无交互极速部署 REALITY
 
-零按键全自动测速选本地区最低延迟纯源站 SNI 并输出节点链接：
+零按键全自动测速选本地区最低延迟非 CF 优选 SNI 并输出节点链接：
 
 ```bash
 AUTO_YES=1 MODE=1 PORT=443 bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox.sh)

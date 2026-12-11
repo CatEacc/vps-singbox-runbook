@@ -18,14 +18,14 @@ Use this skill to deploy or inspect a minimal, zero-deprecation `sing-box v1.14.
    - `singbox.sh` validates `/etc/sing-box/config.json` with `sing-box check -c` before every restart and automatically rolls back to the previous `.bak` config on error.
 3. **Keep security defaults intact**:
    - Keep dual-layer outbound `TCP 25` blocking (`nftables` + `sing-box` route reject) enabled.
-   - Let the script select the lowest-RTT domain from the 35-domain 100% pure-origin (`Direct`, zero CF/Akamai/Fastly/CloudFront) SNI pool directly on the VPS.
+   - Let the script select the lowest-RTT domain from the 48-domain curated non-CF SNI pool (pure origin + enterprise CDN, zero Cloudflare/CloudFront) directly on the VPS.
 
 ## Non-Interactive One-Line Commands (`singbox.sh`)
 
 Run as `root` over SSH:
 
 ```bash
-# 1. VLESS + TCP + REALITY + Vision (auto-picks lowest-RTT pure-origin Direct SNI)
+# 1. VLESS + TCP + REALITY + Vision (auto-picks lowest-RTT non-CF SNI)
 AUTO_YES=1 MODE=1 PORT=443 bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox.sh)
 
 # 2. Read-only export of all share links, QR codes, Clash/Mihomo YAML, Loon config, and Hy2 pinSHA256/SPKI
