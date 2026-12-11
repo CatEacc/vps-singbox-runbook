@@ -13,6 +13,9 @@
 
 <p>
   <a href="README.md"><b>中文文档</b></a> ·
+  <b>English</b> ·
+  <a href="README_RU.md"><b>Русский</b></a> ·
+  <a href="skills/cateacc-singbox/SKILL.md"><b>AI Agent Skill</b></a> ·
   <a href="#quick-start"><b>Quick Start</b></a> ·
   <a href="#deployment-modes"><b>7 Modes</b></a> ·
   <a href="https://github.com/CatEacc/vps-xray-runbook/blob/main/SNI_STATUS.md"><b>Daily SNI Monitor</b></a> ·

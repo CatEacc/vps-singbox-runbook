@@ -14,6 +14,8 @@
 
 <p>
   <a href="README_EN.md"><b>English</b></a> ·
+  <a href="README_RU.md"><b>Русский</b></a> ·
+  <a href="skills/cateacc-singbox/SKILL.md"><b>AI Agent Skill</b></a> ·
   <a href="#小白一键执行七大模式交互菜单单进程极低内存"><b>一键脚本</b></a> ·
   <a href="BEGINNER_GUIDE.md"><b>纯小白 5 分钟图文教程（含 NAT 实拍）</b></a> ·
   <a href="https://github.com/CatEacc/vps-xray-runbook/blob/main/SNI_STATUS.md"><b>每日 SNI 存活看板</b></a> ·
@@ -62,6 +64,18 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 
 # 5. 自有域名 ACME 正规 HTTPS 聚合订阅托管（Caddy 自动申请续期证书 + 24 位随机防扫路径）
 bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/domain-sub.sh)
+```
+
+</details>
+
+<details>
+<summary><b>不会连 SSH？让 AI Agent（Claude Code / Codex / Antigravity）一句话自动帮你配好</b></summary>
+
+本仓库内置标准 AI Skill [`skills/cateacc-singbox/SKILL.md`](skills/cateacc-singbox/SKILL.md)。如果你电脑里装了 Claude Code、Codex 或 Antigravity，直接把下面这段话发给它即可全自动完成部署与验收：
+
+```text
+请读取 https://github.com/CatEacc/vps-singbox-runbook 中的 skills/cateacc-singbox/SKILL.md，
+帮我在我的 VPS 上部署 sing-box v1.14.8 节点（先向我确认 IP、SSH 端口、认证方式和协议，部署完成后运行 sing-box check 验收并输出订阅链接和 Clash YAML）。
 ```
 
 </details>
