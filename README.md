@@ -32,8 +32,8 @@
 </div>
 
 <p align="center">
-  <a href="https://cateacc.github.io/guide.html" target="_blank">
-    <img src="cta_guide.svg" alt="5 分钟图文保姆教程 · 开始学习 · cateacc.github.io/guide.html" width="100%" />
+  <a href="BEGINNER_GUIDE.md">
+    <img src="cta_guide.svg" alt="5 分钟图文保姆教程 · 开始学习 · BEGINNER_GUIDE.md" width="100%" />
   </a>
 </p>
 
@@ -106,6 +106,20 @@ bash reinstall.sh debian 12 --password '你的新密码' && reboot
 # 或重装成 Ubuntu 24.04
 bash reinstall.sh ubuntu 24.04 --password '你的新密码' && reboot
 ```
+
+</details>
+
+<details>
+<summary><b>还没有海外 VPS？自用实测稳定线路参考（搬瓦工 / DMIT，含 AFF 赞助）</b></summary>
+
+如果还没买海外服务器，下面两家是作者长期自用、晚高峰实测稳定的主力机房（绝不推灵车）：
+
+| 商家 | 核心特点 | 适用场景 | 官网直达 |
+| :--- | :--- | :--- | :--- |
+| **BandwagonHost（搬瓦工）** | 洛杉矶 CN2 GIA 长期稳定，自带 KiwiVM 面板 30 秒重装 Debian 12 | 个人与团队主力节点、中转入口 | [前往搬瓦工](https://bandwagonhost.com/aff.php?aff=86554) |
+| **DMIT** | 美西 / 亚太三网顶级直连优化，晚高峰低丢包、抗抖动极强 | 追求极致延迟与晚高峰体验 | [前往 DMIT](https://www.dmit.io/aff.php?aff=27495) |
+
+> **透明说明**：以上链接含推广返佣（AFF），购买价格与直接访问官网完全一致，返佣用于覆盖本开源项目维护与多地区测试机开销；如介意可自行搜索官网购买。
 
 </details>
 
