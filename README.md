@@ -54,20 +54,20 @@ Debian 12（最推荐）或 Ubuntu 24.04 均可（支持 KVM、ARM64 及 LXC/NAT
   <tbody>
     <tr>
       <td align="center" valign="middle">
-        <a href="https://bandwagonhost.com/aff.php?aff=86554"><strong>BandwagonHost</strong><br /><sub>搬瓦工</sub></a>
+        <a href="https://bandwagonhost.com/aff.php?aff=86554"><strong>BandwagonHost</strong></a><br />
+        <sub>搬瓦工</sub>
       </td>
       <td valign="middle">
-        洛杉矶 CN2 GIA / CMIN2 长期稳定主力，自带 KiwiVM 控制面板，后台 30 秒一键重装 Debian 12，省心耐用。<br />
-        <a href="https://bandwagonhost.com/aff.php?aff=86554">前往 BandwagonHost 官网 →</a>
+        洛杉矶 CN2 GIA / CMIN2 长期稳定主力，自带 KiwiVM 控制面板，后台 30 秒一键重装 Debian 12，省心耐用。
       </td>
     </tr>
     <tr>
       <td align="center" valign="middle">
-        <a href="https://www.dmit.io/aff.php?aff=27495"><strong>DMIT</strong><br /><sub>美西 / 亚太优化</sub></a>
+        <a href="https://www.dmit.io/aff.php?aff=27495"><strong>DMIT</strong></a><br />
+        <sub>美西 / 亚太优化</sub>
       </td>
       <td valign="middle">
-        美西 LAX.Pro / 亚太三网顶级直连优化，晚高峰低丢包、抗抖动极强，追求极致延迟体验首选。<br />
-        <a href="https://www.dmit.io/aff.php?aff=27495">前往 DMIT 官网 →</a>
+        美西 LAX.Pro / 亚太三网顶级直连优化，晚高峰低丢包、抗抖动极强，追求极致延迟体验首选。
       </td>
     </tr>
   </tbody>
