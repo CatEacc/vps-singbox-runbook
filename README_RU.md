@@ -16,7 +16,7 @@
   <a href="README_EN.md"><b>English</b></a> ·
   <b>Русский</b> ·
   <a href="skills/cateacc-singbox/SKILL.md"><b>AI Agent Skill</b></a> ·
-  <a href="https://github.com/CatEacc/vps-xray-runbook/blob/main/SNI_STATUS.md"><b>Монитор SNI (35 Direct)</b></a> ·
+  <a href="https://github.com/CatEacc/vps-xray-runbook/blob/main/SNI_STATUS.md"><b>Монитор SNI (48 Non-CF)</b></a> ·
   <a href="https://cateacc.github.io/"><b>Портал</b></a>
 </p>
 
@@ -51,13 +51,13 @@ AUTO_YES=1 MODE=1 PORT=443 bash <(curl -fsSL https://raw.githubusercontent.com/C
 
 | Режим | Протокол / Функция | Для чего подходит |
 | :--- | :--- | :--- |
-| **1** | **VLESS + TCP + REALITY (Vision)** | Основной быстрый узел с автовыбором из 35 чистых `Direct` SNI без CDN |
+| **1** | **VLESS + TCP + REALITY (Vision)** | Основной быстрый узел с автовыбором из 48 проверенных Non-CF SNI |
 | **2** | **Cloudflare CDN (VLESS + WS + TLS)** | Обход заблокированных IP через Cloudflare CDN с подбором оптимального входа |
 | **3** | **Hysteria 2 (QUIC + 20000-50000 port hopping)** | Нестабильные сети с потерями пакетов; опциональный `obfs: salamander` и `pinSHA256` / SPKI |
 | **4** | **Только тюнинг ядра Linux** | BBR + FQ, буферы по объему ОЗУ, 1 ГБ Swap, блокировка TCP 25, лимит journald 50M |
 | **5** | **Экспорт ссылок и конфигов** | Вывод `vless://`, `hysteria2://`, QR-кодов, Clash/Mihomo YAML, iOS Loon и отпечатков SPKI |
 | **6** | **Быстрая проверка IP и окружения** | Проверка PTR, RDAP, типа хостинга и статуса блокировки исходящего TCP 25 |
-| **7** | **Тест 35 Direct SNI (только чтение)** | Параллельный замер пинга и 4-этапная проверка SNI без изменения конфигурации |
+| **7** | **Тест 48 Non-CF SNI (только чтение)** | Параллельный замер пинга и 4-этапная проверка SNI без изменения конфигурации |
 
 ---
 
