@@ -73,12 +73,36 @@ AUTO_YES=1 MODE=1 PORT=443 bash <(curl -fsSL https://raw.githubusercontent.com/C
 
 #### 方式 C：不会连 SSH？让 AI Agent 一句话帮你全自动配好
 
-本仓库内置标准 AI Skill [`skills/cateacc-singbox/SKILL.md`](skills/cateacc-singbox/SKILL.md)。把下面这段话发给你电脑里的 **Claude Code / Codex / Antigravity** 即可自动完成部署与验收：
+本仓库内置标准 AI Skill [`skills/cateacc-singbox/SKILL.md`](skills/cateacc-singbox/SKILL.md)。把下面这段填空模板发给你电脑里的 **Claude Code / Codex / Antigravity** 即可自动完成部署与验收（密码别直接发在聊天里）：
 
 ```text
 请读取 https://github.com/CatEacc/vps-singbox-runbook 中的 skills/cateacc-singbox/SKILL.md，
-帮我在我的 VPS 上部署 sing-box v1.14.8 节点（先向我确认 IP、SSH 端口、认证方式和协议，部署完成后运行 sing-box check 验收并输出订阅链接和 Clash YAML）。
+严格按里面的规范帮我部署 sing-box v1.14.8（保持 TCP 25 双层封禁，部署完运行 sing-box check 验收并输出节点链接与 Clash/Loon 配置）：
+
+- 服务器 IP：
+- SSH 端口：22（如果不是 22 请改这里）
+- 登录方式：SSH 密钥路径 / 或让我交互式输入初始密码（不要在聊天里明文留密码）
+- 期望协议：VLESS REALITY Vision（或改为 Hysteria 2 端口跳跃 / CF CDN）
 ```
+
+<details>
+<summary><b>经常配服务器？装成全局 Skill + 以后一句话让 AI 复查服务器健康</b></summary>
+
+```bash
+# 一次安装到本机 Claude Code / Codex 全局 Skill
+git clone --depth 1 https://github.com/CatEacc/vps-singbox-runbook.git /tmp/cateacc-singbox
+mkdir -p ~/.claude/skills ~/.codex/skills
+cp -R /tmp/cateacc-singbox/skills/cateacc-singbox ~/.claude/skills/
+cp -R /tmp/cateacc-singbox/skills/cateacc-singbox ~/.codex/skills/
+```
+
+以后想让 AI 帮自己复查小鸡健康状态，直接发这句：
+
+```text
+请用 cateacc-singbox skill 只读检查我的服务器（IP: 你的IP）：运行 sing-box check、查看常驻内存 RSS、出站 TCP 25 封禁状态，先汇总结果告诉我，不要自动改配置。
+```
+
+</details>
 
 <details>
 <summary><b>进阶快捷：自定义域名聚合订阅 / 被墙机 Argo 救活 / WARP 解锁 / 常用运维命令</b></summary>
@@ -107,11 +131,11 @@ sing-box check -c /etc/sing-box/config.json && systemctl status sing-box --no-pa
 
 ---
 
-### 第 3 步：导入客户端并体检防漏
+### 第 3 步：导入客户端并测到 100 分再用
 
-1. **原生 sing-box 客户端**：直接参考仓库内置的零泄露 Fake-IP 模板 [**`client.json`**](client.json)（适配 Apple SFI/SFM、Android SFA、Windows/Linux）。
-2. **Clash / Shadowrocket / Loon**：直接粘贴脚本吐出的单行配置，搭配 [**`CatEacc/vps-clash-runbook`**](https://github.com/CatEacc/vps-clash-runbook) 防泄漏规则与 [**`CatEacc/vps-ip-check`**](https://github.com/CatEacc/vps-ip-check) 出口体检。
-3. **图文教程与 NAT 实拍**：第一次部署或用 NAT 机端口映射，看 [**`BEGINNER_GUIDE.md`**](BEGINNER_GUIDE.md)。
+1. **浏览器 10 秒防泄漏自检（推荐）**：连上节点后立刻打开 [**CatEacc 100 分网络防泄漏在线自检 (`cateacc.github.io/check.html`)**](https://cateacc.github.io/check.html)，纯本地实测出口 IP 归属、WebRTC 是否泄露真实 IP、时区/语言一致性与海外连通性，支持一键复制报告或生成 AI 修复提示词。
+2. **原生客户端 / Clash / Loon 开箱即用**：原生 sing-box 客户端直接用仓库内置的零泄露模板 [**`client.json`**](client.json)；Clash / Shadowrocket / Loon 粘贴脚本输出配置，搭配 [**`CatEacc/vps-clash-runbook`**](https://github.com/CatEacc/vps-clash-runbook) 防漏规则或运行 `domain-sub.sh` 一键托管正规 HTTPS 订阅。
+3. **图文教程与服务器深度体检**：第一次部署或用 NAT 机端口映射看 [**`BEGINNER_GUIDE.md`**](BEGINNER_GUIDE.md)；服务器侧出口与防漏深度审计见 [**`CatEacc/vps-ip-check`**](https://github.com/CatEacc/vps-ip-check)。
 
 ---
 
