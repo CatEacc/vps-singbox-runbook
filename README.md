@@ -25,7 +25,15 @@
 
 </div>
 
+<p align="center">
+  <strong>无面板 · 无 Docker · 零弃用警告 · 常驻仅 ~20MB</strong>
+</p>
+
 **专治 256M–512M 小内存机、LXC/NAT 容器和旧教程满屏弃用警告**——不装面板、不装 Docker，单二进制直跑 **`sing-box v1.14.8`**，常驻内存压到 **~20MB**，启动前自动强校验零警告。支持一行命令装完，也支持丢给 **Claude Code / Codex / Antigravity** 自动代配。
+
+<p align="center">
+  <img src="demo_singbox.gif" alt="vps-singbox-runbook 256MB LXC 小鸡一行部署实录" width="90%" />
+</p>
 
 ---
 
