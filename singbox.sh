@@ -234,7 +234,7 @@ try:
         elif "x-amz-cf-id" in hdrs or "x-amz-cf-pop" in hdrs or "cloudfront" in via or "cloudfront" in srv:
             cdn = "CloudFront"
         elif any(k in hdrs for k in ("x-iinfo", "x-sucuri-id", "x-azure-ref", "x-vercel-id", "x-nf-request-id", "x-pantheon-styx-hostname")):
-            cdn = "OtherCDN"
+            cdn = "EntCDN"
         if cdn == "Direct":
             try:
                 dreq = urllib.request.Request(f"https://dns.google/resolve?name={h}&type=A", headers={"User-Agent": "CatEacc-SNI-Check/2.0"})
@@ -249,7 +249,7 @@ try:
                 elif "cloudfront" in cnames:
                     cdn = "CloudFront"
                 elif any(k in cnames for k in ("incapdns", "imperva", "edgecast", "azureedge", "azurefd", "pantheonsite", "stackpath", "cdn77", "bunnycdn", "sucuri", "adobeaemcloud")):
-                    cdn = "OtherCDN"
+                    cdn = "EntCDN"
             except Exception:
                 pass
     except Exception:
@@ -301,14 +301,15 @@ try:
         warns.append(f"TLS={ver}(非TLSv1.3)")
     if alpn != "h2":
         warns.append(f"ALPN={alpn}(非h2)")
-    if cdn != "Direct":
-        warns.append(f"背后套了 {cdn} 公共 CDN，不建议用于 REALITY")
+    if cdn in ("CF", "CloudFront"):
+        warns.append(f"背后套了 {cdn} 免费公共 CDN，不建议用于 REALITY")
     if cn_warn:
         warns.append(cn_warn)
+    cdn_desc = "纯源站(Direct)" if cdn == "Direct" else f"付费企业CDN({cdn})"
     if warns:
         print(f"WARN|{'; '.join(warns)} ({ver}+{alpn}, {rtt:.1f} ms)")
     else:
-        print(f"OK|{ver} + {alpn} | 纯源站(Direct) | {cn_note} ({rtt:.1f} ms)")
+        print(f"OK|{ver} + {alpn} | {cdn_desc} | {cn_note} ({rtt:.1f} ms)")
 except Exception as e:
     print(f"WARN|{e}")
 CHKPY
