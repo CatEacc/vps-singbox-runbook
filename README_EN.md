@@ -23,7 +23,13 @@
   <a href="https://cateacc.github.io/"><b>Portal</b></a>
 </p>
 
+<p><strong>No panel. No Docker. Zero deprecations. ~20MB RAM.</strong></p>
+
 <sub><b>Zero-deprecation sing-box v1.14.8 single-binary deployment script</b> — ~20MB resident memory, zero panel overhead, 7 interactive modes covering VLESS REALITY Vision, Hysteria2 (port hopping + optional Salamander obfuscation + <code>pinSHA256</code>), WebSocket + Cloudflare CDN, per-user <code>auth_user</code> residential relay routing, and Clash/Mihomo YAML export.</sub>
+
+<br /><br />
+
+<img src="demo_singbox.gif" alt="vps-singbox-runbook 256MB LXC one-line deployment demo" width="90%" />
 
 </div>
 
