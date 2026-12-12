@@ -95,8 +95,6 @@ Debian 12（最推荐）或 Ubuntu 24.04 均可（支持 KVM、ARM64 及 LXC/NAT
 bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox.sh)
 ```
 
-![vps-singbox-runbook 终端菜单](https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox_menu.png)
-
 #### 方式 B：一行无交互极速部署 REALITY
 
 零按键全自动测速选本地区最低延迟非 CF 优选 SNI 并输出节点链接：
