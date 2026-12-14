@@ -45,6 +45,13 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 
 Before every restart, `singbox.sh` runs `sing-box check -c /etc/sing-box/config.json` and automatically rolls back to the previous `.bak` config if validation or startup fails.
 
+### AI Agent Skill (Claude Code / Codex / Cursor / Antigravity)
+Prefer letting an AI agent deploy and verify your VPS? Install the bundled [`skills/cateacc-singbox/SKILL.md`](skills/cateacc-singbox/SKILL.md) with one command:
+
+```bash
+npx skills add CatEacc/vps-singbox-runbook
+```
+
 ---
 
 ## Deployment Modes

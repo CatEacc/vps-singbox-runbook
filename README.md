@@ -85,7 +85,14 @@ Debian 12（最推荐）或 Ubuntu 24.04 均可（支持 KVM、ARM64 及 LXC/NAT
 
 ---
 
-### 第 2 步：一键部署（三选一）
+### 第 2 步：一键部署（按需求选形态）
+
+| 你现在的需求 | 推荐形态 | 一句话说明 |
+| :--- | :--- | :--- |
+| 日常主力低延迟、256M 小鸡极简常驻 | **方式 A / B（模式 1 REALITY）** | 零弃用语法、常驻 ~20 MB、自动挑 48 站最优非 CF SNI |
+| IP 被墙或晚高峰直连丢包卡顿 | **方式 A（模式 2 CF CDN）** | Cloudflare CDN 实测优选 + 可选源站白名单防扫描 |
+| 高丢包烂线、UDP 抢带宽 | **方式 A（模式 3 Hy2）** | `20000-50000` 端口跳跃 + 火蜥蜴混淆 + `pinSHA256` |
+| 懒得敲命令，手里有 AI 编程工具 | **方式 C：AI Agent Skill** | 装进 Claude Code / Codex / Cursor / Antigravity 自动配 |
 
 #### 方式 A：交互菜单版（推荐，含 7 大模式）
 
@@ -105,7 +112,13 @@ AUTO_YES=1 MODE=1 PORT=443 bash <(curl -fsSL https://raw.githubusercontent.com/C
 
 #### 方式 C：不会连 SSH？让 AI Agent 一句话帮你全自动配好
 
-本仓库内置标准 AI Skill [`skills/cateacc-singbox/SKILL.md`](skills/cateacc-singbox/SKILL.md)。把下面这段填空模板发给你电脑里的 **Claude Code / Codex / Antigravity** 即可自动完成部署与验收（密码别直接发在聊天里）：
+本仓库内置标准 AI Skill [`skills/cateacc-singbox/SKILL.md`](skills/cateacc-singbox/SKILL.md)，支持 **Claude Code / Codex / Cursor / Antigravity** 等主流智能体一键安装：
+
+```bash
+npx skills add CatEacc/vps-singbox-runbook
+```
+
+也可以直接把下面这段模板发给你的 AI 智能体自动完成部署与验收（密码别直接发在聊天里）：
 
 ```text
 请读取 https://github.com/CatEacc/vps-singbox-runbook 中的 skills/cateacc-singbox/SKILL.md，
