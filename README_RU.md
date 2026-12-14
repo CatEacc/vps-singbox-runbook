@@ -42,8 +42,12 @@ AUTO_YES=1 MODE=1 PORT=443 bash <(curl -fsSL https://raw.githubusercontent.com/C
 
 Перед каждым перезапуском скрипт запускает `sing-box check -c /etc/sing-box/config.json` и автоматически откатывается на резервную копию `.bak` при ошибке.
 
-### Автоустановка через AI-агента (Claude Code / Codex / Antigravity)
-Репозиторий содержит готовый [`skills/cateacc-singbox/SKILL.md`](skills/cateacc-singbox/SKILL.md) — просто передайте ссылку на репозиторий вашему AI-агенту, и он сам развернет и проверит узел.
+### Автоустановка через AI-агента (Claude Code / Codex / Cursor / Antigravity)
+Установите встроенный [`skills/cateacc-singbox/SKILL.md`](skills/cateacc-singbox/SKILL.md) одной командой или передайте ссылку на репозиторий вашему AI-агенту:
+
+```bash
+npx skills add CatEacc/vps-singbox-runbook
+```
 
 ---
 
