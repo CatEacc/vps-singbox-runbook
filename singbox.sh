@@ -182,9 +182,112 @@ fi
 LISTEN_PORT=""
 SUBMODE="1"
 REALITY_SNI="addons.mozilla.org"
+REALITY_SELF_STEAL="0"
 CF_DOMAIN="cf.example.com"
 CF_OPT_HOST="www.visa.com.hk"
 CF_ORIGIN_GUARD="${CF_ORIGIN_GUARD:-n}"
+
+setup_reality_self_steal_caddy() {
+    local domain="$1"
+    local backend_port=8443
+    local site_dir="/var/www/reality-site"
+    local caddyfile="/etc/caddy/Caddyfile"
+    printf "\n  ${CYAN}-> 正在部署 REALITY 偷自己本机伪装站 (Caddy -> 127.0.0.1:%s)...${R}\n" "$backend_port"
+    if ! command -v caddy >/dev/null 2>&1; then
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get -o DPkg::Lock::Timeout=60 update -qq >/dev/null 2>&1 || true
+        apt-get -o DPkg::Lock::Timeout=60 install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg >/dev/null 2>&1 || true
+        curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+        curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
+        apt-get -o DPkg::Lock::Timeout=60 update -qq >/dev/null 2>&1 || true
+        apt-get -o DPkg::Lock::Timeout=60 install -y -qq caddy >/dev/null
+    fi
+    mkdir -p "$site_dir"
+    cat > "${site_dir}/index.html" << EOF
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${domain}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+    .card { max-width: 520px; padding: 32px; border: 1px solid #334155; border-radius: 12px; background: #1e293b; }
+    h1 { margin: 0 0 12px; font-size: 22px; color: #f8fafc; }
+    p { margin: 0; line-height: 1.6; color: #94a3b8; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>${domain}</h1>
+    <p>Personal infrastructure notes and status endpoint. All public services are operational.</p>
+  </div>
+</body>
+</html>
+EOF
+    cat > "$caddyfile" << EOF
+{
+    https_port ${backend_port}
+    admin off
+    servers {
+        protocols h1 h2
+    }
+}
+
+${domain}:${backend_port} {
+    root * ${site_dir}
+    file_server
+}
+EOF
+    caddy fmt --overwrite "$caddyfile" >/dev/null 2>&1 || true
+    systemctl enable caddy >/dev/null 2>&1 || true
+    systemctl restart caddy
+    local ok=0
+    for _ in $(seq 1 15); do
+        if curl -fsSI --max-time 4 --resolve "${domain}:${backend_port}:127.0.0.1" "https://${domain}:${backend_port}" 2>/dev/null | grep -qiE '^HTTP/(2|1\.1) 200'; then
+            ok=1
+            break
+        fi
+        sleep 3
+    done
+    if [ "$ok" -ne 1 ]; then
+        printf "  ${RED}[错误] Caddy 自动签发 %s 的 TLS 1.3 证书失败！请检查 80 端口是否放行及域名是否关闭 CF 小黄云。${R}\n" "$domain"
+        journalctl -u caddy -n 20 --no-pager 2>/dev/null || true
+        exit 1
+    fi
+    if command -v nft >/dev/null 2>&1; then
+        mkdir -p /etc/nftables.d
+        cat > /etc/nftables.d/reality-self-guard.nft << EOF
+table inet reality_self_guard {
+    chain input {
+        type filter hook input priority 0; policy accept;
+        iifname != "lo" tcp dport ${backend_port} drop
+        iifname != "lo" udp dport ${backend_port} drop
+    }
+}
+EOF
+        nft delete table inet reality_self_guard >/dev/null 2>&1 || true
+        if nft -f /etc/nftables.d/reality-self-guard.nft >/dev/null 2>&1; then
+            cat > /etc/systemd/system/reality-self-guard.service << 'EOF'
+[Unit]
+Description=REALITY Self-Steal Backend Port Guard
+After=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nftables.d/reality-self-guard.nft
+ExecStop=/usr/sbin/nft delete table inet reality_self_guard
+
+[Install]
+WantedBy=multi-user.target
+EOF
+            systemctl daemon-reload >/dev/null 2>&1 || true
+            systemctl enable reality-self-guard.service >/dev/null 2>&1 || true
+        fi
+    fi
+    printf "  ${GREEN}[OK] Caddy 本机伪装站与 TLS 1.3 证书就绪 (https://%s -> 127.0.0.1:%s，已封锁外网直连 %s)${R}\n" "$domain" "$backend_port" "$backend_port"
+}
 HY2_BRUTAL="n"
 HY2_OBFS="n"
 ENABLE_RELAY="n"
@@ -739,7 +842,8 @@ case "$MODE" in
             printf "  ${GREEN}[2]${R} ${WHITE}addons.mozilla.org${R}     ${DIM}（免测默认：Firefox 扩展商店 · 纯海外无国内 CDN）${R}\n"
             printf "  ${GREEN}[3]${R} ${WHITE}www.gentoo.org${R}         ${DIM}（免测默认：Gentoo Linux 官网 · 非 CF 国内直连可达）${R}\n"
             printf "  ${GREEN}[4]${R} ${WHITE}手动输入自定义域名${R}     ${DIM}（自动四重体检 TLS 1.3+H2 / 非 CF / 国内 CDN / 是否被墙）${R}\n"
-            read -rp "$(printf "  ${YELLOW}请输入选项 [1-4] (回车默认 1): ${R}")" SNI_OPT
+            printf "  ${GREEN}[5]${R} ${WHITE}偷自己域名（Caddy 自动建站）${R} ${CYAN}★ 零 ASN 差异：需自有域名灰云解析本机 + 80 端口空闲${R}\n"
+            read -rp "$(printf "  ${YELLOW}请输入选项 [1-5] (回车默认 1): ${R}")" SNI_OPT
             case "${SNI_OPT:-1}" in
                 1)
                     if run_sni_speedtest_table; then
@@ -768,6 +872,21 @@ case "$MODE" in
                         REALITY_SNI="addons.mozilla.org"
                     fi
                     verify_reality_sni "$REALITY_SNI" || true
+                    ;;
+                5)
+                    read -rp "$(printf "  ${YELLOW}-> 请输入已灰云解析到本机的自有域名 (如 self.example.com): ${R}")" SNI_SELF
+                    REALITY_SNI=$(clean_domain "${SNI_SELF:-}")
+                    if [[ ! "$REALITY_SNI" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]]; then
+                        printf "  ${RED}[错误] 域名格式非法: %s${R}\n" "$REALITY_SNI"
+                        exit 1
+                    fi
+                    if ! getent ahostsv4 "$REALITY_SNI" 2>/dev/null | awk '{print $1}' | grep -qx "$SERVER_IP"; then
+                        printf "  ${ORANGE}-> [警告] %s 当前解析 IP 与本机 (%s) 不一致（请确认已关闭 CF 小黄云）！${R}\n" "$REALITY_SNI" "$SERVER_IP"
+                        read -rp "$(printf "  ${YELLOW}是否仍要继续？[y/N]: ${R}")" _FORCE_SELF
+                        [[ "${_FORCE_SELF:-n}" =~ ^[Yy]$ ]] || exit 1
+                    fi
+                    REALITY_SELF_STEAL="1"
+                    printf "  ${GREEN}-> 已启用 REALITY 偷自己模式: %s (Caddy 自动签证书回落 127.0.0.1:8443)${R}\n" "$REALITY_SNI"
                     ;;
                 *) REALITY_SNI="addons.mozilla.org" ;;
             esac
@@ -803,20 +922,20 @@ case "$MODE" in
             echo "[错误] Cloudflare 域名格式非法: ${CF_DOMAIN}"
             exit 1
         fi
-        printf "\n  ${CYAN}─── 请选择 Cloudflare 优选入口地址（生成免手动修改的加速链接） ───${R}\n"
-        printf "  ${GREEN}[1]${R} ${WHITE}www.visa.com.hk${R}        ${CYAN}★ 推荐 · 104.18.21.* 企业级段（三网实测可用）${R}\n"
-        printf "  ${GREEN}[2]${R} ${WHITE}www.visa.co.jp${R}         ${DIM}（104.18.10.* 企业级段）${R}\n"
-        printf "  ${GREEN}[3]${R} ${WHITE}www.visa.com.sg${R}        ${DIM}（104.18.12.* 企业级段）${R}\n"
-        printf "  ${GREEN}[4]${R} ${WHITE}www.visa.com${R}           ${DIM}（104.18.14.* 企业级段）${R}\n"
-        printf "  ${GREEN}[5]${R} ${WHITE}www.udacity.com${R}        ${DIM}（172.64.145.* 独立企业段 · 备选分流）${R}\n"
+        printf "\n  ${CYAN}─── 请选择主 Cloudflare 优选入口（部署后将自动附带 3 个不同 IP 段链接供本地测速切换） ───${R}\n"
+        printf "  ${GREEN}[1]${R} ${WHITE}www.visa.com.hk${R}        ${CYAN}★ 推荐 · 104.18.* 企业级段（三网通用）${R}\n"
+        printf "  ${GREEN}[2]${R} ${WHITE}www.udacity.com${R}        ${DIM}（172.64.* 独立企业段 · 跨段防 QOS）${R}\n"
+        printf "  ${GREEN}[3]${R} ${WHITE}time.is${R}                ${DIM}（162.159.* 独立 CF 段 · 移动/联通友好）${R}\n"
+        printf "  ${GREEN}[4]${R} ${WHITE}www.shopify.com${R}        ${DIM}（104.16.* / 23.227.* 独立商业段）${R}\n"
+        printf "  ${GREEN}[5]${R} ${WHITE}www.visa.co.jp${R}         ${DIM}（104.18.10.* 日韩企业段）${R}\n"
         printf "  ${GREEN}[6]${R} ${WHITE}手动输入自定义优选域名 / 优选 IP${R} ${DIM}（支持填 CloudflareST 自测优选 IP）${R}\n"
         read -rp "$(printf "  ${YELLOW}请选择优选入口 [1-6] (回车默认 1): ${R}")" CF_OPT_PICK || CF_OPT_PICK="1"
         case "${CF_OPT_PICK:-1}" in
             1) CF_OPT_HOST="www.visa.com.hk" ;;
-            2) CF_OPT_HOST="www.visa.co.jp" ;;
-            3) CF_OPT_HOST="www.visa.com.sg" ;;
-            4) CF_OPT_HOST="www.visa.com" ;;
-            5) CF_OPT_HOST="www.udacity.com" ;;
+            2) CF_OPT_HOST="www.udacity.com" ;;
+            3) CF_OPT_HOST="time.is" ;;
+            4) CF_OPT_HOST="www.shopify.com" ;;
+            5) CF_OPT_HOST="www.visa.co.jp" ;;
             6)
                 read -rp "$(printf "  ${YELLOW}-> 请输入自定义 CF 优选域名或 IP: ${R}")" CF_OPT_IN || CF_OPT_IN=""
                 CF_OPT_IN=$(printf "%s" "$CF_OPT_IN" | sed -E 's#^https?://##; s#/.*$##' | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
@@ -1553,9 +1672,13 @@ if [ "$MODE" = "3" ]; then
     chmod 644 /etc/sing-box/server.crt && chmod 600 /etc/sing-box/server.key
 fi
 
+if [ "$MODE" = "1" ] && [ "$REALITY_SELF_STEAL" = "1" ]; then
+    setup_reality_self_steal_caddy "$REALITY_SNI"
+fi
+
 echo "[4/4] 生成 sing-box v${SB_VERSION} 零弃用配置并启动服务..."
 install -m 600 /dev/null /tmp/sb_result.txt
-MODE="$MODE" SUBMODE="$SUBMODE" LISTEN_PORT="$LISTEN_PORT" REALITY_SNI="$REALITY_SNI" HY2_SNI="${HY2_SNI:-addons.mozilla.org}" \
+MODE="$MODE" SUBMODE="$SUBMODE" LISTEN_PORT="$LISTEN_PORT" REALITY_SNI="$REALITY_SNI" REALITY_SELF_STEAL="$REALITY_SELF_STEAL" HY2_SNI="${HY2_SNI:-addons.mozilla.org}" \
 CF_DOMAIN="$CF_DOMAIN" HY2_BRUTAL="$HY2_BRUTAL" HY2_OBFS="${HY2_OBFS:-n}" SERVER_IP="$SERVER_IP" \
 ENABLE_RELAY="$ENABLE_RELAY" RES_PROTO="${RES_PROTO:-ss}" RES_IP="$RES_IP" RES_PORT="$RES_PORT" RES_USER="${RES_USER:-}" RES_SS_PASS="$RES_SS_PASS" \
 NODE_PREFIX="${NODE_PREFIX:-}" CLIENT_COUNT="${CLIENT_COUNT:-1}" CLIENT_REMARKS="${CLIENT_REMARKS:-}" \
@@ -1759,7 +1882,7 @@ elif mode == '1':
                 "server_name": sni,
                 "reality": {
                     "enabled": True,
-                    "handshake": {"server": sni, "server_port": 443},
+                    "handshake": {"server": "127.0.0.1", "server_port": 8443} if os.environ.get("REALITY_SELF_STEAL", "0") == "1" else {"server": sni, "server_port": 443},
                     "private_key": priv,
                     "short_id": [sid]
                 }
@@ -2112,13 +2235,25 @@ if [ -f /tmp/sb_result.txt ]; then
                 printf "  ${CYAN}【手机扫码导入（Shadowrocket / v2rayNG / Stash）】：${R}\n"
                 qrencode -t ANSIUTF8 -m 1 "$SB_URL" || true
             fi
+            if [ "$MODE" = "1" ] && [ "$REALITY_SELF_STEAL" = "1" ]; then
+                printf "\n  ${CYAN}【REALITY 偷自己伪装站验收地址】：${R} ${WHITE}https://%s${R}\n" "${REALITY_SNI}"
+            fi
             if [ "$MODE" = "2" ] && [ -n "$SB_URL" ]; then
                 CF_OPT_URL="$(printf '%s' "$SB_URL" | sed -E "s|@[^:]+:|@${CF_OPT_HOST}:|")-CF%E4%BC%98%E9%80%89"
-                printf "\n  ${YELLOW}【CF 优选加速链接（入口: %s，防国内默认免费段超时，直接扫这个更快更稳）】：${R}\n" "${CF_OPT_HOST}"
+                printf "\n  ${YELLOW}【CF 优选加速链接 · 主选入口: %s（直接扫这个更快更稳）】：${R}\n" "${CF_OPT_HOST}"
                 printf "  ${GREEN}%s${R}\n" "${CF_OPT_URL}"
                 if command -v qrencode >/dev/null 2>&1; then
                     qrencode -t ANSIUTF8 -m 1 "$CF_OPT_URL" || true
                 fi
+                printf "  ${CYAN}【跨 IP 段备用优选链接（各地运营商限速不同，全部导入客户端一键测延迟切换）】：${R}\n"
+                _alt_idx=0
+                for _alt_host in www.visa.com.hk www.udacity.com time.is www.shopify.com; do
+                    [ "$_alt_host" = "$CF_OPT_HOST" ] && continue
+                    _alt_idx=$((_alt_idx + 1))
+                    _alt_url="$(printf '%s' "$SB_URL" | sed -E "s|@[^:]+:|@${_alt_host}:|")-CF%E5%A4%87%E7%94%A8${_alt_idx}"
+                    printf "  ${GREEN}[备用%d · %s]${R} %s\n" "$_alt_idx" "$_alt_host" "$_alt_url"
+                    [ "$_alt_idx" -ge 2 ] && break
+                done
             fi
         else
             printf "  ${GREEN}【本次批量生成 %s 个客户链接】${R}${DIM}（已自动追加至端口 %s，不覆盖原客户）：${R}\n" "${SB_CNT}" "${LISTEN_PORT}"
