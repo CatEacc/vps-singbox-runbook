@@ -1403,23 +1403,30 @@ fi
 mkdir -p /run/sshd
 SSH_PORTS=$( (sshd -T 2>/dev/null || true) | awk '$1=="port"{print $2}' | paste -sd, - )
 SSH_PORTS="${SSH_PORTS:-22}"
+F2B_IGNOREIP="127.0.0.1/8 ::1"
+ADMIN_SSH_IP=$(printf "%s" "${SSH_CLIENT:-${SSH_CONNECTION:-}}" | awk '{print $1}')
+if printf "%s" "$ADMIN_SSH_IP" | grep -Eq '^[0-9a-fA-F:.]+$'; then
+    F2B_IGNOREIP="${F2B_IGNOREIP} ${ADMIN_SSH_IP}"
+fi
 cat << EOF > /etc/fail2ban/jail.local
 [DEFAULT]
-bantime = 86400
+ignoreip = $F2B_IGNOREIP
+bantime = 3600
 bantime.increment = true
 bantime.factor = 2
 bantime.maxtime = 2592000
 findtime = 600
-maxretry = 3
+maxretry = 5
 backend = systemd
 
 [sshd]
 enabled = true
 port = $SSH_PORTS
-mode = aggressive
+mode = normal
 EOF
 systemctl enable --now fail2ban 2>/dev/null || true
 systemctl restart fail2ban 2>/dev/null || true
+[ -n "$ADMIN_SSH_IP" ] && fail2ban-client set sshd unbanip "$ADMIN_SSH_IP" >/dev/null 2>&1 || true
 
 mkdir -p /etc/modules-load.d
 printf "tcp_bbr\nnf_conntrack\n" > /etc/modules-load.d/99-proxy.conf
