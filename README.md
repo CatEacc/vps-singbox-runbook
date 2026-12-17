@@ -41,7 +41,7 @@
 
 - **极致轻量的独享节点（~20MB 内存）**：单二进制 `systemd` 直跑，兼容 `amd64` / `arm64`（甲骨文 ARM）与 LXC/NAT 小鸡，再也不用担心面板或 Docker 把小内存机器撑爆 OOM。
 - **真正零弃用、零警告的 v1.14.8 配置**：服务端和附带的客户端 [`client.json`](client.json) 均通过官方 `sing-box v1.14.8 check -c` CI 强校验，且重启前自动校验、失败自动回滚 `.bak`。
-- **防封、防拖黑全默认拉满**：内置 **48 站非 CF 优选 SNI 池**（严禁免费 Cloudflare / CloudFront，纯源站 + 付费企业 CDN）现场并发测速、主机 `nftables` + 路由双层封出站 `TCP 25`、自签 Hy2 自动算好 `pinSHA256` 与 SPKI 公钥锁定防 MITM。
+- **防封、防拖黑全默认拉满**：内置 **48 站非 CF 优选 SNI 池**现场并发测速，并支持 **`[5] REALITY 偷自己域名`**（Caddy 自动建站 + Let's Encrypt TLS 1.3 回落 `127.0.0.1:8443` + `nftables` 隔离 8443）；方案 2 内置 **4 个独立 CF IP 段优选**并一次输出 3 条跨段备用链接供本地测速切换；默认双层封出站 `TCP 25`、Fail2Ban 自动加白管理员 SSH IP 防自锁、自签 Hy2 自动算好 `pinSHA256` 与 SPKI 公钥锁定防 MITM。
 - **多端导出开箱即用**：自动吐出通用 `vless://` / `hysteria2://` 链接、二维码、Clash/Mihomo 单行 YAML 与 iOS Loon 原生配置（内置 `tls-profile=chrome147` 后量子指纹）；支持同端口 1–50 多客户按 `auth_user` 精准分流第三方住宅代理。
 
 ---
@@ -202,7 +202,7 @@ sing-box check -c /etc/sing-box/config.json && systemctl status sing-box --no-pa
 1. **DNS 记录**：添加 `A` 记录指向 VPS 真实 IP，**开启橙色云朵（Proxied）**；
 2. **SSL/TLS 模式**：在 Cloudflare 后台 **SSL/TLS -> Overview** 设为 **`Full`（完全）**（脚本签发自签证书，切勿选 `Flexible` 或 `Full Strict`）；
 3. **WebSockets 与端口**：确认 **Network -> WebSockets** 开启；默认端口 `2053`（CF 支持的 HTTPS 回源端口还有 `443/2083/2087/2096/8443`）；
-4. **优选提速**：客户端里**只把节点地址改成优选 IP/域名**，`Host` 和 `SNI` 必须保持你的 CF 域名不变；
+4. **多段优选提速**：脚本已将优选入口错开到 4 个独立 CF IP 段（`104.18.*` / `172.64.*` / `162.159.*` / `104.16.*`），部署完自动吐出 **主选 + 2 条跨段备用链接**，全部导入客户端本地一键测真连接延迟即可（`Host` 和 `SNI` 保持你的 CF 域名不变）；
 5. **常见报错**：`521` 查安全组端口/服务状态，`525/526` 把 SSL 改为 `Full`。
 
 </details>
