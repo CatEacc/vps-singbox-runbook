@@ -6,7 +6,7 @@
 
 [![Release](https://img.shields.io/github/v/release/CatEacc/vps-singbox-runbook?style=flat-square&color=6366f1&label=Release)](https://github.com/CatEacc/vps-singbox-runbook/releases)
 [![Stars](https://img.shields.io/github/stars/CatEacc/vps-singbox-runbook?style=flat-square&color=38bdf8&label=Stars)](https://github.com/CatEacc/vps-singbox-runbook/stargazers)
-[![sing-box](https://img.shields.io/badge/sing--box-v1.14.8-6366f1?style=flat-square)](https://github.com/SagerNet/sing-box/releases)
+[![sing-box](https://img.shields.io/badge/sing--box-v1.14.10-6366f1?style=flat-square)](https://github.com/SagerNet/sing-box/releases)
 [![Memory](https://img.shields.io/badge/Memory-~20MB%20Single%20Binary-10b981?style=flat-square)](#)
 [![CI Check](https://img.shields.io/github/actions/workflow/status/CatEacc/vps-singbox-runbook/ci.yml?style=flat-square&label=CI)](https://github.com/CatEacc/vps-singbox-runbook/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](LICENSE)
@@ -20,7 +20,7 @@
   <a href="https://cateacc.github.io/"><b>Портал</b></a>
 </p>
 
-<sub><b>Скрипт развертывания sing-box v1.14.8 без единого предупреждения об устаревании (zero-deprecation)</b> — ~20 МБ ОЗУ, один бинарный файл без панели и Docker, 7 режимов: VLESS REALITY Vision, Hysteria 2 (port hopping + Salamander + <code>pinSHA256</code> / SPKI), Cloudflare CDN WS, релей по <code>auth_user</code> и экспорт Clash/Mihomo/Loon.</sub>
+<sub><b>Скрипт развертывания sing-box v1.14.10 без единого предупреждения об устаревании (zero-deprecation)</b> — ~20 МБ ОЗУ, один бинарный файл без панели и Docker, 7 режимов: VLESS REALITY Vision, Hysteria 2 (port hopping + Salamander + <code>pinSHA256</code> / SPKI), Cloudflare CDN WS, релей по <code>auth_user</code> и экспорт Clash/Mihomo/Loon.</sub>
 
 </div>
 
@@ -65,7 +65,7 @@ npx skills add CatEacc/vps-singbox-runbook
 
 ---
 
-## Почему именно `sing-box v1.14.8` Zero-Deprecation?
+## Почему именно `sing-box v1.14.10` Zero-Deprecation?
 
 - **Строгая схема v1.14+**: используются актуальные `route.rules` с явными действиями (`"action": "sniff"`, `"hijack-dns"`, `"reject"`, `"route"`), новый формат DNS-серверов, `http_clients` для `.srs` rule-sets и `default_domain_resolver` — ноль предупреждений при `sing-box check`.
 - **~20 МБ ОЗУ**: один Go-бинарник под `systemd`, без веб-панелей и Docker — идеально для маломощных VPS с 256-512 МБ памяти.
@@ -78,7 +78,7 @@ npx skills add CatEacc/vps-singbox-runbook
 
 | Репозиторий | Назначение |
 | :--- | :--- |
-| [CatEacc/vps-singbox-runbook](https://github.com/CatEacc/vps-singbox-runbook) | Чистый sing-box v1.14.8 (~20 МБ ОЗУ) |
+| [CatEacc/vps-singbox-runbook](https://github.com/CatEacc/vps-singbox-runbook) | Чистый sing-box v1.14.10 (~20 МБ ОЗУ) |
 | [CatEacc/vps-xray-runbook](https://github.com/CatEacc/vps-xray-runbook) | Xray-core и 3x-ui (`setup.sh` и `pure.sh`) |
 | [CatEacc/vps-linux-tuning](https://github.com/CatEacc/vps-linux-tuning) | Тюнинг ядра Linux (BBR + FQ), защита от OOM и проверка SNI |
 | [CatEacc/vps-clash-runbook](https://github.com/CatEacc/vps-clash-runbook) | Настройка клиентов Clash / Mihomo / Shadowrocket / v2rayN и правила защиты от утечек |
