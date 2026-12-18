@@ -14,6 +14,8 @@
 # ==============================================================================
 
 set -euo pipefail
+export PYTHONUTF8=1
+export PYTHONIOENCODING=utf-8
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 SCRIPT_TMPDIR=$(mktemp -d /tmp/sb-runbook.XXXXXX)
 trap 'rm -rf /tmp/sb_result.txt "${SCRIPT_TMPDIR:-}"' EXIT
