@@ -6,7 +6,7 @@
 
 [![Release](https://img.shields.io/github/v/release/CatEacc/vps-singbox-runbook?style=flat-square&color=6366f1&label=Release)](https://github.com/CatEacc/vps-singbox-runbook/releases)
 [![Stars](https://img.shields.io/github/stars/CatEacc/vps-singbox-runbook?style=flat-square&color=38bdf8&label=Stars)](https://github.com/CatEacc/vps-singbox-runbook/stargazers)
-[![sing-box](https://img.shields.io/badge/sing--box-v1.14.8-6366f1?style=flat-square)](https://github.com/SagerNet/sing-box/releases)
+[![sing-box](https://img.shields.io/badge/sing--box-v1.14.10-6366f1?style=flat-square)](https://github.com/SagerNet/sing-box/releases)
 [![Memory](https://img.shields.io/badge/Memory-~20MB%20Single%20Binary-10b981?style=flat-square)](#)
 [![CI Check](https://img.shields.io/github/actions/workflow/status/CatEacc/vps-singbox-runbook/ci.yml?style=flat-square&label=CI)](https://github.com/CatEacc/vps-singbox-runbook/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](LICENSE)
@@ -29,7 +29,7 @@
   <strong>无面板 · 无 Docker · 零弃用警告 · 常驻仅 ~20MB</strong>
 </p>
 
-**专治 256M–512M 小内存机、LXC/NAT 容器和旧教程满屏弃用警告**——不装面板、不装 Docker，单二进制直跑 **`sing-box v1.14.8`**，常驻内存压到 **~20MB**，启动前自动强校验零警告。支持一行命令装完，也支持丢给 **Claude Code / Codex / Antigravity** 自动代配。
+**专治 256M–512M 小内存机、LXC/NAT 容器和旧教程满屏弃用警告**——不装面板、不装 Docker，单二进制直跑 **`sing-box v1.14.10`**，常驻内存压到 **~20MB**，启动前自动强校验零警告。支持一行命令装完，也支持丢给 **Claude Code / Codex / Antigravity** 自动代配。
 
 <p align="center">
   <img src="demo_singbox.gif" alt="vps-singbox-runbook 256MB LXC 小鸡一行部署实录" width="90%" />
@@ -40,7 +40,7 @@
 ## 配好之后你有什么
 
 - **极致轻量的独享节点（~20MB 内存）**：单二进制 `systemd` 直跑，兼容 `amd64` / `arm64`（甲骨文 ARM）与 LXC/NAT 小鸡，再也不用担心面板或 Docker 把小内存机器撑爆 OOM。
-- **真正零弃用、零警告的 v1.14.8 配置**：服务端和附带的客户端 [`client.json`](client.json) 均通过官方 `sing-box v1.14.8 check -c` CI 强校验，且重启前自动校验、失败自动回滚 `.bak`。
+- **真正零弃用、零警告的 v1.14.10 配置**：服务端和附带的客户端 [`client.json`](client.json) 均通过官方 `sing-box v1.14.10 check -c` CI 强校验，且重启前自动校验、失败自动回滚 `.bak`。
 - **防封、防拖黑全默认拉满**：内置 **48 站非 CF 优选 SNI 池**现场并发测速，并支持 **`[5] REALITY 偷自己域名`**（Caddy 自动建站 + Let's Encrypt TLS 1.3 回落 `127.0.0.1:8443` + `nftables` 隔离 8443）；方案 2 内置 **4 个独立 CF IP 段优选**并一次输出 3 条跨段备用链接供本地测速切换；默认双层封出站 `TCP 25`、Fail2Ban 自动加白管理员 SSH IP 防自锁、自签 Hy2 自动算好 `pinSHA256` 与 SPKI 公钥锁定防 MITM。
 - **多端导出开箱即用**：自动吐出通用 `vless://` / `hysteria2://` 链接、二维码、Clash/Mihomo 单行 YAML 与 iOS Loon 原生配置（内置 `tls-profile=chrome147` 后量子指纹）；支持同端口 1–50 多客户按 `auth_user` 精准分流第三方住宅代理。
 
@@ -122,7 +122,7 @@ npx skills add CatEacc/vps-singbox-runbook
 
 ```text
 请读取 https://github.com/CatEacc/vps-singbox-runbook 中的 skills/cateacc-singbox/SKILL.md，
-严格按里面的规范帮我部署 sing-box v1.14.8（保持 TCP 25 双层封禁，部署完运行 sing-box check 验收并输出节点链接与 Clash/Loon 配置）：
+严格按里面的规范帮我部署 sing-box v1.14.10（保持 TCP 25 双层封禁，部署完运行 sing-box check 验收并输出节点链接与 Clash/Loon 配置）：
 
 - 服务器 IP：
 - SSH 端口：22（如果不是 22 请改这里）
@@ -184,11 +184,11 @@ sing-box check -c /etc/sing-box/config.json && systemctl status sing-box --no-pa
 
 ---
 
-## 为什么单独做 `sing-box v1.14.8` 零弃用版？
+## 为什么单独做 `sing-box v1.14.10` 零弃用版？
 
-`sing-box` 在 **`v1.11` -> `v1.14`** 期间大幅重构了语法，网上老模板直接跑会满屏报错或弃用警告。本仓库全套配置已严格对齐 `v1.14.8` 新规范：
+`sing-box` 在 **`v1.11` -> `v1.14`** 期间大幅重构了语法，网上老模板直接跑会满屏报错或弃用警告。本仓库全套配置已严格对齐 `v1.14.10` 新规范：
 
-| 核心变更点 | 已废弃旧写法（会报错/警告） | 本仓库 `v1.14.8` 规范写法 |
+| 核心变更点 | 已废弃旧写法（会报错/警告） | 本仓库 `v1.14.10` 规范写法 |
 | :--- | :--- | :--- |
 | **路由动作** | `"outbound": "block"` / 入站 `"sniff": true` | 显式 **`"action": "sniff"`** / **`"hijack-dns"`** / **`"reject"`** / **`"route"`** |
 | **DNS 配置** | `address: "https://..."`（`v1.14` 已彻底移除） | 新版 typed 对象：`{"type": "https", "server": "1.1.1.1"}` / `{"type": "fakeip"}` |
@@ -213,7 +213,7 @@ sing-box check -c /etc/sing-box/config.json && systemctl status sing-box --no-pa
 
 | 仓库 | 定位 | 适用场景 |
 | :--- | :--- | :--- |
-| **[vps-singbox-runbook](https://github.com/CatEacc/vps-singbox-runbook)** | sing-box v1.14.8 零弃用无面板脚本（本仓库） | 256M–512M 极低配小鸡、LXC/NAT、原生 Hy2 直通家宽 |
+| **[vps-singbox-runbook](https://github.com/CatEacc/vps-singbox-runbook)** | sing-box v1.14.10 零弃用无面板脚本（本仓库） | 256M–512M 极低配小鸡、LXC/NAT、原生 Hy2 直通家宽 |
 | **[vps-xray-runbook](https://github.com/CatEacc/vps-xray-runbook)** | Xray-core v26 & 3x-ui 全栈一键脚本 | 3x-ui 可视化面板、Alpine OpenRC、后量子 VLESS Encryption |
 | **[vps-clash-runbook](https://github.com/CatEacc/vps-clash-runbook)** | Clash / Mihomo / Shadowrocket 防泄露分流模板 | 全平台客户端零泄露 Fake-IP DNS 与家宽链式出口 |
 | **[vps-ip-check](https://github.com/CatEacc/vps-ip-check)** | 多库出口纯净度体检与防漏审计 | 验真家宽/商宽/机房属性、中转漏流与 AI 遥测审计 |
