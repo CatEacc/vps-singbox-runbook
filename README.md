@@ -1,6 +1,6 @@
 # 介绍
 
-超轻量的 sing-box 一键安装与管理脚本（~20MB）；支持 REALITY、Hysteria2 端口跳跃、CF 优选、多用户住宅分流与 LXC 小鸡
+最好用的 sing-box 一键安装脚本 & 管理脚本，支持 REALITY、Hysteria2 端口跳跃，仅占 20MB 内存
 
 # 特点
 
