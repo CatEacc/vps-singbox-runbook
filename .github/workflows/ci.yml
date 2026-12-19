@@ -47,8 +47,8 @@ jobs:
           curl -fsSL -o /tmp/sb.tar.gz "https://github.com/SagerNet/sing-box/releases/download/v${SB_VER}/sing-box-${SB_VER}-linux-amd64.tar.gz"
           tar -xzf /tmp/sb.tar.gz -C /tmp
           "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box" version
-          "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box" check -c client.json
-          echo "client.json passed sing-box v1.14.10 check"
+          "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box" check -c docs/client.json
+          echo "docs/client.json passed sing-box v1.14.10 check"
 
       - name: End-to-end & property regression tests (PYEOF + port-reuse + Mode 5 multi-user export)
         run: |
