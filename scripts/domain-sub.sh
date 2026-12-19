@@ -1,0 +1,223 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# CatEacc 自有域名 ACME 正规 HTTPS 聚合订阅托管脚本（Caddy 自动签发与续期）
+# 仓库: https://github.com/CatEacc/vps-xray-runbook
+# 特性:
+#   - 配合 pure.sh [4] / singbox.sh [5] 生成的 /root/cateacc_sub.txt 自动提供 HTTPS 订阅链接
+#   - 使用官方 Caddy 自动申请并续期 Let's Encrypt 正规证书，随机 24 位安全路径防扫描
+#   - 默认监听 8443（可自定义端口），绝不抢占 443 REALITY 端口；支持一键无痕卸载
+# 用法:
+#   bash domain-sub.sh                  交互配置
+#   SUB_DOMAIN=sub.example.com SUB_PORT=8443 bash domain-sub.sh enable
+#   bash domain-sub.sh status           查看当前订阅链接与证书状态
+#   bash domain-sub.sh uninstall        一键卸载订阅托管服务
+# ==============================================================================
+set -euo pipefail
+
+SUB_DIR="/etc/cateacc-sub"
+SUB_WEBROOT="/var/lib/cateacc-sub"
+SUB_SRC="${SUB_SRC:-/root/cateacc_sub.txt}"
+CADDY_BIN="/usr/local/bin/caddy"
+SERVICE_FILE="/etc/systemd/system/cateacc-sub.service"
+
+if [ -t 1 ]; then
+    R=$'\033[0m'; WHITE=$'\033[1;37m'; DIM=$'\033[2;37m'
+    GREEN=$'\033[1;32m'; YELLOW=$'\033[1;33m'; CYAN=$'\033[1;36m'
+    SKY=$'\033[0;96m'; RED=$'\033[1;31m'; ORANGE=$'\033[0;33m'
+else
+    R=""; WHITE=""; DIM=""; GREEN=""; YELLOW=""; CYAN=""; SKY=""; RED=""; ORANGE=""
+fi
+
+require_root() {
+    if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+        printf "  ${RED}[错误]${R} 请使用 root 权限运行本脚本（如 sudo bash domain-sub.sh）\n" >&2
+        exit 1
+    fi
+}
+
+install_caddy() {
+    if [ -x "$CADDY_BIN" ]; then
+        return 0
+    fi
+    if command -v caddy >/dev/null 2>&1; then
+        CADDY_BIN=$(command -v caddy)
+        return 0
+    fi
+    local arch
+    case "$(uname -m)" in
+        x86_64|amd64)  arch="amd64" ;;
+        aarch64|arm64) arch="arm64" ;;
+        *) printf "  ${RED}[错误]${R} 暂不支持架构: %s\n" "$(uname -m)" >&2; exit 1 ;;
+    esac
+    printf "  ${SKY}-> 正在下载官方 Caddy (%s)...${R}\n" "$arch"
+    local c_tag c_ver
+    c_tag=$(curl -fsSm 10 https://api.github.com/repos/caddyserver/caddy/releases/latest | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | cut -d'"' -f4 || echo "v2.9.1")
+    c_ver="${c_tag#v}"
+    mkdir -p /tmp/cateacc-caddy-dl
+    curl -fsSL -o /tmp/cateacc-caddy-dl/caddy.tar.gz "https://github.com/caddyserver/caddy/releases/download/${c_tag}/caddy_${c_ver}_linux_${arch}.tar.gz"
+    tar -xzf /tmp/cateacc-caddy-dl/caddy.tar.gz -C /tmp/cateacc-caddy-dl
+    install -m 755 /tmp/cateacc-caddy-dl/caddy "${CADDY_BIN}.new" && mv -f "${CADDY_BIN}.new" "$CADDY_BIN"
+    rm -rf /tmp/cateacc-caddy-dl
+}
+
+enable_sub() {
+    require_root
+    if [ ! -s "$SUB_SRC" ]; then
+        printf "  ${YELLOW}[提示]${R} 未检测到订阅源文件 %s。\n" "$SUB_SRC"
+        printf "         请先运行一次节点导出（pure.sh 选 [4] 或 singbox.sh 选 [5]，可传 NODE_HOST=你的域名）自动生成该文件。\n"
+        exit 1
+    fi
+
+    local dom="${SUB_DOMAIN:-}"
+    local port="${SUB_PORT:-8443}"
+    if [ -z "$dom" ] && [ -t 0 ]; then
+        read -rp "  请输入已灰云 A/AAAA 解析到本机 IP 的订阅域名 (如 sub.example.com): " dom
+        read -rp "  请输入 HTTPS 订阅监听端口 (回车默认 8443，避开 443 REALITY): " port || port="8443"
+    fi
+    dom=$(printf '%s' "$dom" | sed -E 's#^https?://##; s#/.*$##' | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+    port="${port:-8443}"
+    if [[ ! "$dom" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; then
+        printf "  ${RED}[错误]${R} 域名格式非法: %s\n" "$dom" >&2
+        exit 1
+    fi
+
+    install_caddy
+    mkdir -p "$SUB_DIR" "$SUB_WEBROOT"
+
+    local token=""
+    if [ -f "${SUB_DIR}/meta.env" ]; then
+        # shellcheck disable=SC1090
+        source "${SUB_DIR}/meta.env" || true
+        token="${SUB_TOKEN:-}"
+    fi
+    if [ -z "$token" ]; then
+        token=$(openssl rand -hex 12 2>/dev/null || head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')
+    fi
+
+    cp -f "$SUB_SRC" "${SUB_WEBROOT}/${token}"
+    chmod 644 "${SUB_WEBROOT}/${token}"
+
+    cat > "${SUB_DIR}/Caddyfile" << EOF
+{
+    admin off
+    https_port ${port}
+}
+
+https://${dom}:${port} {
+    handle /${token} {
+        header Content-Type "text/plain; charset=utf-8"
+        header Cache-Control "no-store"
+        root * ${SUB_WEBROOT}
+        file_server
+    }
+    handle {
+        respond 404
+    }
+}
+EOF
+    chmod 600 "${SUB_DIR}/Caddyfile"
+
+    cat > "${SUB_DIR}/meta.env" << EOF
+SUB_DOMAIN="${dom}"
+SUB_PORT="${port}"
+SUB_TOKEN="${token}"
+EOF
+    chmod 600 "${SUB_DIR}/meta.env"
+
+    cat > "$SERVICE_FILE" << EOF
+[Unit]
+Description=CatEacc HTTPS Domain Subscription Server (Caddy)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=${CADDY_BIN} run --config ${SUB_DIR}/Caddyfile --adapter caddyfile
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl enable --now cateacc-sub.service
+    sleep 2
+
+    show_status
+    printf "  ${DIM}[提示] 以后增删节点后，重新导出生成 %s 再执行一次 bash domain-sub.sh sync 即可秒同步订阅内容。${R}\n" "$SUB_SRC"
+}
+
+sync_sub() {
+    require_root
+    if [ ! -f "${SUB_DIR}/meta.env" ] || [ ! -s "$SUB_SRC" ]; then
+        printf "  ${RED}[错误]${R} 请先完成初始化并确认 %s 存在。\n" "$SUB_SRC" >&2
+        exit 1
+    fi
+    # shellcheck disable=SC1090
+    source "${SUB_DIR}/meta.env"
+    cp -f "$SUB_SRC" "${SUB_WEBROOT}/${SUB_TOKEN}"
+    chmod 644 "${SUB_WEBROOT}/${SUB_TOKEN}"
+    printf "  ${GREEN}[完成]${R} 已将最新 %s 同步至 HTTPS 订阅路径。\n" "$SUB_SRC"
+}
+
+show_status() {
+    echo ""
+    printf "  ${CYAN}CatEacc${R} ${DIM}· 自有域名 HTTPS 聚合订阅状态${R}\n"
+    echo "=================================================================="
+    if systemctl is-active --quiet cateacc-sub.service 2>/dev/null; then
+        printf "  服务状态 : ${GREEN}运行中 (active)${R}\n"
+    else
+        printf "  服务状态 : ${YELLOW}未运行${R}\n"
+    fi
+    if [ -f "${SUB_DIR}/meta.env" ]; then
+        # shellcheck disable=SC1090
+        source "${SUB_DIR}/meta.env"
+        printf "  订阅地址 : ${CYAN}https://%s:%s/%s${R}\n" "${SUB_DOMAIN:-}" "${SUB_PORT:-8443}" "${SUB_TOKEN:-}"
+        printf "  安全提示 : ${DIM}随机 24 位路径 + 其余路径全返 404；首次签发 ACME 证书需保证 TCP 80 空闲且域名灰云解析到本机。${R}\n"
+    fi
+    echo "=================================================================="
+}
+
+uninstall_sub() {
+    require_root
+    systemctl disable --now cateacc-sub.service 2>/dev/null || true
+    rm -f "$SERVICE_FILE"
+    rm -rf "$SUB_DIR" "$SUB_WEBROOT"
+    systemctl daemon-reload 2>/dev/null || true
+    printf "  ${GREEN}[完成]${R} 已卸载自有域名 HTTPS 订阅服务并清理配置。\n"
+}
+
+main() {
+    local cmd="${1:-}"
+    case "$cmd" in
+        enable|install|1) enable_sub; exit 0 ;;
+        sync|2)           sync_sub; exit 0 ;;
+        status|check|3)   show_status; exit 0 ;;
+        uninstall|remove|4) uninstall_sub; exit 0 ;;
+        -h|--help)
+            echo "用法: bash domain-sub.sh [enable | sync | status | uninstall]"
+            exit 0 ;;
+        "") ;;
+        *) printf "  ${RED}[错误]${R} 未知参数: %s\n" "$cmd" >&2; exit 1 ;;
+    esac
+
+    echo ""
+    printf "  ${CYAN}CatEacc${R} ${DIM}· 自有域名 ACME 正规 HTTPS 聚合订阅托管（Caddy）${R}\n"
+    echo "=================================================================="
+    printf "  ${GREEN}[1]${R} ${WHITE}开启自有域名 HTTPS 订阅托管${R} ${DIM}· 自动申请续期证书 + 24 位随机路径${R}\n"
+    printf "  ${GREEN}[2]${R} ${WHITE}同步最新 %s 到订阅链接${R}\n" "$SUB_SRC"
+    printf "  ${GREEN}[3]${R} ${WHITE}查看当前订阅链接与状态${R} ${DIM}· 只读${R}\n"
+    printf "  ${GREEN}[4]${R} ${WHITE}一键卸载并清理${R}\n"
+    echo ""
+    local pick=""
+    read -rp "  请选择操作 [1-4] (回车默认 1): " pick || pick="1"
+    case "${pick:-1}" in
+        1) enable_sub ;;
+        2) sync_sub ;;
+        3) show_status ;;
+        4) uninstall_sub ;;
+        *) printf "  ${RED}[错误]${R} 无效选项: %s\n" "$pick"; exit 1 ;;
+    esac
+}
+
+main "$@"
