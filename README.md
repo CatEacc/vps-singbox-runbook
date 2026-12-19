@@ -11,6 +11,7 @@
 [![CI Check](https://img.shields.io/github/actions/workflow/status/CatEacc/vps-singbox-runbook/ci.yml?style=flat-square&label=CI)](https://github.com/CatEacc/vps-singbox-runbook/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](LICENSE)
 [![Telegram](https://img.shields.io/badge/Telegram-%E7%8C%ABe%2Facc-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/CatCryptoMaster)
+[![原生家宽咨询](https://img.shields.io/badge/%E5%8E%9F%E7%94%9F%E5%AE%B6%E5%AE%BD%E5%92%A8%E8%AF%A2-%40yuanshenSHBot-10b981?style=flat-square&logo=telegram&logoColor=white)](https://t.me/yuanshenSHBot)
 
 <p>
   <b>中文</b> ·
@@ -76,6 +77,15 @@ Debian 12（最推荐）或 Ubuntu 24.04 均可（支持 KVM、ARM64 及 LXC/NAT
       </td>
       <td valign="middle">
         美西 LAX.Pro / 亚太三网顶级直连优化，晚高峰低丢包、抗抖动极强，追求极致延迟体验首选。
+      </td>
+    </tr>
+    <tr>
+      <td align="center" valign="middle">
+        <a href="https://t.me/yuanshenSHBot"><strong>LooriHost 原生家宽</strong></a><br />
+        <sub>作者自营 · 开箱即用</sub>
+      </td>
+      <td valign="middle">
+        美国 <strong>ATT / Verizon</strong> 与台湾 <strong>HiNet</strong> 纯正双 ISP 住宅落地 + <strong>DMIT CN2 GIA</strong> 双线中转，专治 Claude / ChatGPT / TikTok 风控；懒得自建折腾可直接交付（合租 / 独享按需定制，私信客服 <a href="https://t.me/yuanshenSHBot"><code>@yuanshenSHBot</code></a> 看实测与报价，同步欢迎进 <a href="https://t.me/CatCryptoMaster">TG 频道</a> / <a href="https://t.me/loorigroup">交流群</a>）。
       </td>
     </tr>
   </tbody>
