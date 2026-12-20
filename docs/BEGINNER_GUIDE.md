@@ -102,7 +102,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
   1. App Store 登录**外区 Apple ID** 下载正版 **Shadowrocket**（务必更新到最新版）。
   2. 复制链接后打开小火箭自动提示添加 -> 选中节点 -> 打开顶部连接开关 -> 确认「全局路由」为 **「配置」**。
 
-- **Clash Verge Rev / Mihomo / FlClash**：
+- **Mihomo / FlClash / Mihomo Party**：
   - 直接复制脚本输出的单行 Clash/Mihomo YAML 节点即可导入；完整防漏分流配置模板见 [`CatEacc/vps-clash-runbook`](https://github.com/CatEacc/vps-clash-runbook)。
 
 ### 2.2（强烈推荐）一键导入 AI & 跨境防漏分流规则
