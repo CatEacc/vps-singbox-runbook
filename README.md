@@ -41,7 +41,7 @@ sing-box 版本迭代快，很多老脚本一更新就语法报错跑不起来�
 
 门户与在线防漏自检：https://cateacc.github.io/
 
-256M NAT 图文教程：[docs/BEGINNER_GUIDE.md](docs/BEGINNER_GUIDE.md) · [English](docs/README_EN.md) · [Русский](docs/README_RU.md)
+256M NAT 图文教程：[GitHub Wiki 256M 小鸡保姆教程](https://github.com/CatEacc/vps-singbox-runbook/wiki) · [docs/BEGINNER_GUIDE.md](docs/BEGINNER_GUIDE.md) · [English](docs/README_EN.md) · [Русский](docs/README_RU.md)
 
 原生双 ISP 家宽（美国 ATT / Verizon / 台湾 HiNet，合租/独享按需定制，私信看实测与报价）：https://t.me/yuanshenSHBot
 
