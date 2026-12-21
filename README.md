@@ -1,49 +1,8 @@
 # 介绍
 
-最好用的 sing-box 一键安装脚本 & 管理脚本，支持 REALITY、Hysteria2 端口跳跃，仅占 20MB 内存
+256M 小鸡专用 **sing-box v1.14+** 极简一键部署与管理脚本，无面板单二进制仅占 **~20MB 内存**，全程零弃用语法。
 
-# 特点
-
-- 快速安装 (15 秒完成)
-- 无敌好用
-- 零学习成本
-- 简化所有流程
-- 零弃用语法 (sing-box v1.14+)
-- 无面板单二进制仅占 20MB 内存
-- 256M / 512M / LXC / NAT 小鸡友好
-- 自动化 TLS (Caddy 自有域名订阅)
-- 屏蔽 BT
-- 默认双层封禁出站 TCP 25
-- 纯明文 Shell + Python 可审计
-- 支持所有主流防封协议
-- 一键添加 VLESS-REALITY Vision (默认)
-- 一键添加 Hysteria 2 (20000-50000 端口跳跃 + 火蜥蜴混淆)
-- 一键添加 CF CDN 四段企业 IP 优选
-- 一键添加同端口 1-50 多用户住宅代理分流
-- 一键自动生成 pinSHA256 证书指纹锁定
-- 一键启用 BBR + fq 与小内存防 OOM
-- 一键更改伪装域名 (内置 48 站非 CF 优选 SNI)
-- 一键被墙机 Argo 救活 / WARP 免费解锁
-- 一键生成自有域名 HTTPS 订阅
-- 一键输出通用链接 / 二维码 / Clash YAML / Loon 配置
-- 支持 Claude Code / Codex 一键自动部署
-- 还有更多...
-
-# 设计理念
-
-设计理念为：**极致轻量、零弃用报错、小鸡不炸内存**
-
-sing-box 版本迭代快，很多老脚本一更新就语法报错跑不起来。
-
-本脚本全程紧跟新版零弃用配置规范，不装面板和数据库，常驻内存压到 ~20MB，一台 256M 小鸡也能稳跑 REALITY、Hy2 端口跳跃与多用户住宅代理分流。
-
-# 文档
-
-门户与在线防漏自检：https://cateacc.github.io/
-
-256M NAT 图文教程：[GitHub Wiki 256M 小鸡保姆教程](https://github.com/CatEacc/vps-singbox-runbook/wiki) · [docs/BEGINNER_GUIDE.md](docs/BEGINNER_GUIDE.md) · [手动运维手册](docs/MANUAL_RUNBOOK.md) · [English](docs/README_EN.md) · [Русский](docs/README_RU.md)
-
-原生双 ISP 家宽（美国 ATT / Verizon / 台湾 HiNet，合租/独享按需定制，私信看实测与报价）：https://t.me/yuanshenSHBot
+![sing-box 交互菜单实拍](docs/singbox_menu.png)
 
 # 安装
 
@@ -58,6 +17,24 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 ```bash
 AUTO_YES=1 MODE=1 PORT=443 bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox.sh)
 ```
+
+# 核心特点
+
+- **极致轻量零弃用**：严守 `sing-box v1.14+` 新版配置规范，不装面板与数据库，常驻内存 ~20MB，256M / 512M / LXC / NAT 小鸡稳跑。
+- **三大主力协议一键配齐**：默认 `VLESS-REALITY Vision`、支持 `Hysteria 2`（`20000-50000` 端口跳跃 + 可选火蜥蜴混淆 + `pinSHA256` 指纹锁）与 `CF CDN` 四段企业 IP 优选。
+- **内置 48 站非 CF 优选 SNI**：9 大地区自动测速 + 四重验真，支持随时只读重测换域名，不偷烂域名与国内 CDN。
+- **生产级安全与防 OOM**：默认双层封禁出站 `TCP 25`、拦截 BT、按物理内存分档 `BBR + fq` 调优，100% 明文 Shell + Python 可审计。
+- **救砖与多用户分流**：支持同端口 1-50 多用户住宅代理分流、`Argo` 救活、`WARP` 免费解锁与自有域名 Caddy HTTPS 订阅。
+- **全端输出与 AI 代配**：一键导出通用链接 / 二维码 / Clash YAML / Loon 配置，支持 `Claude Code` / `Codex` AI Agent Skill 一句话部署。
+
+# 文档与运维手册
+
+- **手动运维与避坑手册**：[docs/MANUAL_RUNBOOK.md](docs/MANUAL_RUNBOOK.md)（v1.14+ 零弃用铁律、256M/LXC/NAT 调优、双层封 25 与客户端排障）
+- **256M NAT 纯小白图文教程**：[docs/BEGINNER_GUIDE.md](docs/BEGINNER_GUIDE.md) · [GitHub Wiki 256M 小鸡保姆教程](https://github.com/CatEacc/vps-singbox-runbook/wiki)
+- **30 秒四端极速上手页**：https://cateacc.github.io/start.html（自动识别 Win / Mac / iPhone / Android）
+- **在线工具与门户**：[100 分网络防泄漏在线自检](https://cateacc.github.io/check.html) · [开源总门户](https://cateacc.github.io/)
+- **多语言文档**：[English](docs/README_EN.md) · [Русский](docs/README_RU.md)
+- **原生双 ISP 家宽**：美国 ATT / Verizon / 台湾 HiNet 合租或独享按需定制，私信看实测与报价 https://t.me/yuanshenSHBot
 
 # 帮助
 
