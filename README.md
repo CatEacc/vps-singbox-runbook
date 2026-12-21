@@ -26,6 +26,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 npx skills add CatEacc/vps-singbox-runbook
 ```
 
+> 实在看不懂？联系 [@yuanshenSHBot](https://t.me/yuanshenSHBot) 购买优化线路/家宽，或支付 5U（35 人民币）提供技术支持。
+
 ### 第 2 步：选菜单版的话，全程一路按回车就行
 
 - 菜单弹出后，**看不懂的选项一律直接按回车用默认值**，脚本会自动给你的机器测速挑选最稳的非 CF 伪装域名并完成防封配置。
