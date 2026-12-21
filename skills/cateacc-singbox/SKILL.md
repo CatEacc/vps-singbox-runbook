@@ -1,20 +1,20 @@
 ---
 name: cateacc-singbox
 description: >-
-  Automated zero-deprecation sing-box v1.14.8 single-binary VPS deployment skill using CatEacc/vps-singbox-runbook.
+  Automated zero-deprecation sing-box v1.14+ single-binary VPS deployment skill using CatEacc/vps-singbox-runbook.
   Use when the user asks an AI agent (Claude Code, Codex, Antigravity, Cursor) to deploy a low-memory (~20MB RAM) VLESS REALITY Vision, Hysteria 2 (port hopping + pinSHA256 + SPKI pinning), Cloudflare CDN WebSocket, or multi-user residential relay node on a Debian/Ubuntu VPS (including 256MB-512MB LXC/NAT instances).
 ---
 
-# CatEacc sing-box v1.14.8 Zero-Deprecation VPS Deployment Skill
+# CatEacc sing-box v1.14+ Zero-Deprecation VPS Deployment Skill
 
-Use this skill to deploy or inspect a minimal, zero-deprecation `sing-box v1.14.8` node (~20MB resident memory, zero panel overhead) using `https://github.com/CatEacc/vps-singbox-runbook`.
+Use this skill to deploy or inspect a minimal, zero-deprecation `sing-box v1.14+` node (~20MB resident memory, zero panel overhead) using `https://github.com/CatEacc/vps-singbox-runbook`.
 
 ## Safety & Prerequisites (Mandatory)
 
 1. **Confirm target host before touching anything**:
    - Ask the user for: VPS IPv4/IPv6, SSH port (default `22`), SSH auth method (prefer SSH key), and desired protocol (default: `VLESS + TCP + REALITY + Vision` on port `443`).
    - Safe on KVM, ARM64 (e.g., Oracle Cloud), and 256MB-512MB LXC/NAT containers. Never run DD scripts on LXC/OpenVZ.
-2. **Strict v1.14.8 zero-deprecation guarantee**:
+2. **Strict v1.14+ zero-deprecation guarantee**:
    - `singbox.sh` validates `/etc/sing-box/config.json` with `sing-box check -c` before every restart and automatically rolls back to the previous `.bak` config on error.
 3. **Keep security defaults intact**:
    - Keep dual-layer outbound `TCP 25` blocking (`nftables` + `sing-box` route reject) enabled.
@@ -24,7 +24,7 @@ Use this skill to deploy or inspect a minimal, zero-deprecation `sing-box v1.14.
    - Check `/etc/ssh/sshd_config.d/` (especially `50-cloud-init.conf`) for cloud-provider drop-ins that silently override `PasswordAuthentication` or `Port`.
    - On Ubuntu 22.10–23.10 with systemd socket activation, check `ssh.socket` in addition to `ssh.service`.
    - Always verify the final effective config with `sshd -T | grep -E '^(port|permitrootlogin|passwordauthentication)'` and test a new SSH connection **before** closing the current session.
-   - Optional: offer `vps-linux-tuning/ssh-alert.sh` for non-blocking PAM Telegram SSH login alerts.
+   - Optional: offer `vps-linux-tuning/scripts/ssh-alert.sh` for non-blocking PAM Telegram SSH login alerts.
 
 ## Non-Interactive One-Line Commands (`singbox.sh`)
 
@@ -51,10 +51,10 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox.sh) sni
 
 # Rescue blocked IP / NAT VPS via Cloudflare Argo Tunnel
-bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/argo-rescue.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/scripts/argo-rescue.sh)
 
 # Add zero-disconnect Cloudflare WARP WireProxy unlock (127.0.0.1:40000)
-bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/warp-unlock.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/scripts/warp-unlock.sh)
 ```
 
 ## Post-Deployment Verification Checklist
@@ -67,4 +67,4 @@ Before finishing, verify on the VPS and report cleanly to the user:
 4. **Deliver clean handover**:
    - Exported `vless://` / `hysteria2://` share link(s), Clash/Mihomo YAML, and Loon config.
    - If Hysteria 2 was deployed: include both `pinSHA256` and SPKI `certificate_public_key_sha256` hash.
-   - Point the user to the included `client.json` template (`https://github.com/CatEacc/vps-singbox-runbook/blob/main/client.json`) and leak/IP audit tool (`https://github.com/CatEacc/vps-ip-check`).
+   - Point the user to the 30-second client quickstart (`https://cateacc.github.io/start.html`), the included `client.json` template (`https://github.com/CatEacc/vps-singbox-runbook/blob/main/client.json`), and leak/IP audit tool (`https://github.com/CatEacc/vps-ip-check`).
