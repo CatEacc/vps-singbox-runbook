@@ -1,7 +1,7 @@
 # 零基础纯小白 5 分钟 VPS 搭节点图文保姆教程（sing-box 无面板极简版 · 含 IPv4 NAT 端口映射）
 
 > **适合人群**：刚买完 VPS（尤其是 **256MB/512MB 小内存机、LXC 容器或 IPv4 NAT 共享小鸡**）、完全不懂 Linux / 网络协议的新手，想用最省内存（实测仅占 ~29.8MB）的方式 5 分钟搭好稳定节点。  
-> **配套脚本**：[`CatEacc/vps-singbox-runbook`](https://github.com/CatEacc/vps-singbox-runbook)（单二进制无面板、`sing-box v1.14.4` 零弃用语法、自动集成 BBR + fq 加速、按内存分档防 OOM 缓冲、主机 `nftables` + 代理路由双层封禁出站 `TCP 25`、9 大地区非 CF SNI 自动测速，**不需要再去网上找任何其他 BBR 脚本叠加**）。  
+> **配套脚本**：[`CatEacc/vps-singbox-runbook`](https://github.com/CatEacc/vps-singbox-runbook)（单二进制无面板、`sing-box v1.14+` 零弃用语法、自动集成 BBR + fq 加速、按内存分档防 OOM 缓冲、主机 `nftables` + 代理路由双层封禁出站 `TCP 25`、9 大地区非 CF SNI 自动测速，**不需要再去网上找任何其他 BBR 脚本叠加**）。  
 > **需要网页后台面板？** 本仓库主打无面板极致省内存（天生不装 3x-ui）；如果你想要 3x-ui 可视化网页管理后台，请直接看 [`CatEacc/vps-xray-runbook/BEGINNER_GUIDE.md`](https://github.com/CatEacc/vps-xray-runbook/blob/main/BEGINNER_GUIDE.md)。
 
 ---
@@ -69,7 +69,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 4. **选择伪装域名（SNI）**：直接按**回车**（默认 `1`，脚本会自动从 9 大地区非 CF 池并发测速 + 选后四重复检，挑出本机最稳最快的域名）。
 5. 后面的「节点前缀」「客户数量」「是否绑定后端家宽落地」**全部直接按回车走默认**即可。
 
-等待约 20~30 秒，脚本会自动装好 BBR 内核调优、主机 `nftables` 封禁 TCP 25 与 `sing-box v1.14.4` 服务。
+等待约 20~30 秒，脚本会自动装好 BBR 内核调优、主机 `nftables` 封禁 TCP 25 与 `sing-box v1.14+` 服务。
 
 ---
 
