@@ -85,6 +85,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 
 ### 2.1 下载正版客户端并导入节点（切勿百度搜索防木马）
 
+> **嫌长文麻烦？** 可直接打开自动识别设备的 [30 秒极速上手指南](https://cateacc.github.io/start.html)（含四端红框指引、一键复制防漏规则与 iOS/Android 避坑）。
+
 - **Windows / macOS（推荐 v2rayN）**：
   1. 下载：[v2rayN 官方 Releases](https://github.com/2dust/v2rayN/releases) -> 展开底部 **Assets**，Windows 选 **`v2rayN-windows-64.zip`**（自带运行环境，完整解压后双击 `v2rayN.exe`），Mac M 系列芯片选 **`v2rayN-macos-arm64.dmg`**。
   2. 导入：复制终端里的 `vless://...` 链接 -> 点一下 v2rayN 窗口按 **`Ctrl + V`** -> 选中新节点按**回车**设为活动服务器。
