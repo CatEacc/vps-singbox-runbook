@@ -18,6 +18,12 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 AUTO_YES=1 MODE=1 PORT=443 bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox.sh)
 ```
 
+AI Agent 一句话代配（支持 `Claude Code` / `Codex` / `Antigravity`）：
+
+```bash
+npx skills add CatEacc/vps-singbox-runbook
+```
+
 # 核心特点
 
 - **极致轻量零弃用**：严守 `sing-box v1.14+` 新版配置规范，不装面板与数据库，常驻内存 ~20MB，256M / 512M / LXC / NAT 小鸡稳跑。
@@ -29,9 +35,9 @@ AUTO_YES=1 MODE=1 PORT=443 bash <(curl -fsSL https://raw.githubusercontent.com/C
 
 # 文档与运维手册
 
-- **手动运维与避坑手册**：[docs/MANUAL_RUNBOOK.md](docs/MANUAL_RUNBOOK.md)（v1.14+ 零弃用铁律、256M/LXC/NAT 调优、双层封 25 与客户端排障）
-- **256M NAT 纯小白图文教程**：[docs/BEGINNER_GUIDE.md](docs/BEGINNER_GUIDE.md) · [GitHub Wiki 256M 小鸡保姆教程](https://github.com/CatEacc/vps-singbox-runbook/wiki)
-- **30 秒四端极速上手页**：https://cateacc.github.io/start.html（自动识别 Win / Mac / iPhone / Android）
+- **256M 小鸡纯小白图文教程**：[GitHub Wiki 逐屏保姆教程（含 NAT 端口映射）](https://github.com/CatEacc/vps-singbox-runbook/wiki)
+- **手动运维与避坑手册**：[sing-box v1.14+ 生产运维手册](docs/MANUAL_RUNBOOK.md)（零弃用铁律 / 256M 调优 / 双层封 25 / 客户端排障）
+- **30 秒四端极速上手页**：[自动识别 Win / Mac / iPhone / Android 照红框点](https://cateacc.github.io/start.html)
 - **在线工具与门户**：[100 分网络防泄漏在线自检](https://cateacc.github.io/check.html) · [开源总门户](https://cateacc.github.io/)
 - **多语言文档**：[English](docs/README_EN.md) · [Русский](docs/README_RU.md)
 - **原生双 ISP 家宽**：美国 ATT / Verizon / 台湾 HiNet 合租或独享按需定制，私信看实测与报价 https://t.me/yuanshenSHBot
