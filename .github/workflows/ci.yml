@@ -41,18 +41,18 @@ jobs:
         run: |
           sudo bash singbox.sh sni www.gentoo.org
 
-      - name: Validate client.json with official sing-box v1.14.10
+      - name: Validate client.json with official sing-box v1.14.11
         run: |
-          SB_VER="1.14.10"
+          SB_VER="1.14.11"
           curl -fsSL -o /tmp/sb.tar.gz "https://github.com/SagerNet/sing-box/releases/download/v${SB_VER}/sing-box-${SB_VER}-linux-amd64.tar.gz"
           tar -xzf /tmp/sb.tar.gz -C /tmp
           "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box" version
           "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box" check -c docs/client.json
-          echo "docs/client.json passed sing-box v1.14.10 check"
+          echo "docs/client.json passed sing-box v1.14.11 check"
 
       - name: End-to-end & property regression tests (PYEOF + port-reuse + Mode 5 multi-user export)
         run: |
-          sudo install -m 755 "/tmp/sing-box-1.14.10-linux-amd64/sing-box" /usr/local/bin/sing-box
+          sudo install -m 755 "/tmp/sing-box-1.14.11-linux-amd64/sing-box" /usr/local/bin/sing-box
           sudo mkdir -p /etc/sing-box
           sudo python3 - << 'PY'
           import json, os, re, subprocess
