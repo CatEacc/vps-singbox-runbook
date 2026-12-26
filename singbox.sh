@@ -124,8 +124,8 @@ check_exit_input() {
 
 validate_port() {
     local p="$1" def="$2"
-    if [[ "$p" =~ ^[0-9]+$ ]] && [ "$p" -ge 1 ] && [ "$p" -le 65535 ]; then
-        echo "$p"
+    if [[ "$p" =~ ^[0-9]+$ ]] && [ "$((10#$p))" -ge 1 ] && [ "$((10#$p))" -le 65535 ]; then
+        echo "$((10#$p))"
     else
         printf "  ${ORANGE}-> [提示] 端口 '%s' 非法，已自动使用默认端口 %s${R}\n" "$p" "$def" >&2
         echo "$def"
@@ -312,10 +312,10 @@ EOF
 HY2_BRUTAL="${HY2_BRUTAL:-n}"
 HY2_OBFS="${HY2_OBFS:-n}"
 ENABLE_RELAY="${ENABLE_RELAY:-n}"
-RES_IP=""
-RES_PORT=""
-RES_SS_PASS=""
-RES_WHITELIST_IP=""
+RES_IP="${RES_IP:-}"
+RES_PORT="${RES_PORT:-}"
+RES_SS_PASS="${RES_SS_PASS:-}"
+RES_WHITELIST_IP="${RES_WHITELIST_IP:-}"
 
 verify_reality_sni() {
     local target_sni="$1"
@@ -1401,21 +1401,7 @@ esac
 # ------------------------------------------------------------------------------
 # 阶段一：系统底层优化、Swap 气囊、默认封禁出站 TCP 25、日志收敛、Fail2ban 与高并发内核栈
 # ------------------------------------------------------------------------------
-echo "[1/4] 检查并安装基础依赖..."
-export DEBIAN_FRONTEND=noninteractive
-if [ ! -f /etc/sing-box/config.json ]; then
-    apt-get -o DPkg::Lock::Timeout=60 update -y && apt-get -o DPkg::Lock::Timeout=60 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" upgrade -y
-else
-    apt-get -o DPkg::Lock::Timeout=60 update -y >/dev/null 2>&1 || true
-fi
-apt-get -o DPkg::Lock::Timeout=60 install -y curl wget tar chrony iptables nftables iptables-persistent fail2ban python3 python3-systemd openssl qrencode || \
-  apt-get -o DPkg::Lock::Timeout=60 install -y curl wget tar chrony iptables nftables iptables-persistent fail2ban python3 openssl
-
-echo "[2/4] 配置原子钟对时、1GB Swap、默认封禁出站 TCP 25、Journald 50M 收敛与高并发内核栈..."
-systemctl enable --now chrony 2>/dev/null || true
-chronyc makestep >/dev/null 2>&1 || true
-timedatectl set-timezone Asia/Shanghai 2>/dev/null || true
-
+echo "[1/4] 优先建立 1GB Swap 气囊（保障 256M 小内存机升级不 OOM）并安装基础依赖..."
 DISK_AVAIL_MB=$(df -Pm / 2>/dev/null | awk 'NR==2 {print $4}' || echo 0)
 if [ ! -f /swapfile ]; then
     if [ "${DISK_AVAIL_MB:-0}" -lt 1500 ]; then
@@ -1435,6 +1421,20 @@ fi
 if swapon --show=NAME --noheadings 2>/dev/null | grep -qx "/swapfile"; then
     grep -qE '^[[:space:]]*/swapfile[[:space:]]' /etc/fstab || echo "/swapfile none swap sw,nofail 0 0" >> /etc/fstab
 fi
+
+export DEBIAN_FRONTEND=noninteractive
+if [ ! -f /etc/sing-box/config.json ]; then
+    apt-get -o DPkg::Lock::Timeout=60 update -y && apt-get -o DPkg::Lock::Timeout=60 -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" upgrade -y
+else
+    apt-get -o DPkg::Lock::Timeout=60 update -y >/dev/null 2>&1 || true
+fi
+apt-get -o DPkg::Lock::Timeout=60 install -y curl wget tar chrony iptables nftables iptables-persistent fail2ban python3 python3-systemd openssl qrencode || \
+  apt-get -o DPkg::Lock::Timeout=60 install -y curl wget tar chrony iptables nftables iptables-persistent fail2ban python3 openssl
+
+echo "[2/4] 配置原子钟对时、默认封禁出站 TCP 25、Journald 50M 收敛与高并发内核栈..."
+systemctl enable --now chrony 2>/dev/null || true
+chronyc makestep >/dev/null 2>&1 || true
+timedatectl set-timezone Asia/Shanghai 2>/dev/null || true
 
 SMTP_GUARD_OK=0
 if command -v nft >/dev/null 2>&1; then
@@ -1527,11 +1527,18 @@ EOF
             systemctl daemon-reload && systemctl enable --now "${CF_SVC}" >/dev/null 2>&1 || true
             printf "  ${GREEN}-> [防扫已生效]${R} 回源端口 ${WHITE}%s${R} 已通过 nftables 独立表锁定仅放行 Cloudflare 官方 IP 段 (%s)。\n" "$LISTEN_PORT" "$CF_SVC"
         else
-            printf "  ${ORANGE}-> [警告] nftables 加载 cf-origin-guard 失败，已跳过回源白名单锁定。${R}\n" >&2
+            printf "  ${RED}-> [错误] nftables 加载 cf-origin-guard 失败，已中止以防无白名单暴露回源端口！${R}\n" >&2
+            exit 1
         fi
     else
-        printf "  ${ORANGE}-> [警告] 拉取 Cloudflare 官方 IP 段失败，已跳过回源白名单锁定以防误封。${R}\n" >&2
+        printf "  ${RED}-> [错误] 拉取 Cloudflare 官方 IP 段失败，已中止以防误封或无白名单暴露！${R}\n" >&2
+        exit 1
     fi
+elif [ "$MODE" = "2" ]; then
+    systemctl disable --now "cf-origin-guard-${LISTEN_PORT}.service" >/dev/null 2>&1 || true
+    nft delete table inet "cf_origin_guard_${LISTEN_PORT}" >/dev/null 2>&1 || true
+    rm -f "/etc/nftables.d/cf-origin-guard-${LISTEN_PORT}.nft" "/etc/systemd/system/cf-origin-guard-${LISTEN_PORT}.service"
+    systemctl daemon-reload >/dev/null 2>&1 || true
 fi
 
 cat << 'EOF' > /etc/systemd/journald.conf
@@ -1875,7 +1882,12 @@ share_items = []
 uri_ip = f"[{server_ip}]" if ":" in server_ip and not server_ip.startswith("[") else server_ip
 
 if mode == '1' and submode == '2':
-    ss_pass = base64.b64encode(os.urandom(32)).decode()
+    existing_ss = existing_same[0] if (existing_same and existing_same[0].get('type') == 'shadowsocks') else None
+    if existing_ss and existing_ss.get('tag'):
+        inb_tag = existing_ss['tag']
+    ss_pass = existing_ss.get('password', '') if existing_ss else ''
+    if not ss_pass:
+        ss_pass = base64.b64encode(os.urandom(32)).decode()
     inbounds.append({
         "type": "shadowsocks",
         "tag": inb_tag,
@@ -2075,7 +2087,7 @@ for r in cfg.get('route', {}).get('rules', []):
                 if others:
                     relay_rules.append({"inbound": others, "action": "route", "outbound": r['outbound']})
                 if locals().get('pre_existing_users'):
-                    relay_rules.append({"auth_user": locals()['pre_existing_users'], "action": "route", "outbound": r['outbound']})
+                    relay_rules.append({"inbound": [inb_tag], "auth_user": locals()['pre_existing_users'], "action": "route", "outbound": r['outbound']})
                 reused_direct_split = True
                 continue
             kept = [t for t in inb_list if (reused_inb is not None or t != inb_tag) and t not in removed_tags and t in active_inb_tags]
@@ -2083,7 +2095,7 @@ for r in cfg.get('route', {}).get('rules', []):
                 relay_rules.append({"inbound": kept, "action": "route", "outbound": r['outbound']})
 if relay_tag:
     if relay_per_user and new_user_names:
-        relay_rules.insert(0, {"auth_user": new_user_names, "action": "route", "outbound": relay_tag})
+        relay_rules.insert(0, {"inbound": [inb_tag], "auth_user": new_user_names, "action": "route", "outbound": relay_tag})
     else:
         relay_rules.append({"inbound": [inb_tag], "action": "route", "outbound": relay_tag})
 
@@ -2146,6 +2158,14 @@ chmod 700 /etc/sing-box && chmod 600 /etc/sing-box/config.json
 
 # 家宽白名单持久化（Python ipaddress 校验 IPv4/IPv6 CIDR）
 if [ "$MODE" = "1" ] && [ "$SUBMODE" = "2" ] && [ -n "$RES_WHITELIST_IP" ]; then
+    if get_ssh_ports | grep -qx "$LISTEN_PORT"; then
+        echo "  [错误] 家宽监听端口 ${LISTEN_PORT} 与当前 SSH 管理端口冲突，已中止加载白名单以防 SSH 失联！请更换端口。" >&2
+        exit 1
+    fi
+    if ! command -v nft >/dev/null 2>&1; then
+        echo "  [错误] 已填写家宽白名单但系统未安装 nftables，已中止以防无白名单暴露端口！" >&2
+        exit 1
+    fi
     mkdir -p /etc/nftables.d
     if LISTEN_PORT="$LISTEN_PORT" RES_WHITELIST_IP="$RES_WHITELIST_IP" python3 - << 'NFTPY'
 import os, re, ipaddress
@@ -2210,10 +2230,12 @@ EOF
             systemctl daemon-reload && systemctl enable --now "${SB_RES_SVC}" >/dev/null 2>&1 || true
             echo "  [OK] 家宽端口 ${LISTEN_PORT} 独立白名单已生效并配置开机自启 (${SB_RES_SVC})"
         else
-            echo "  [警告] nftables 家宽白名单加载失败！请检查内核 nftables 支持！" >&2
+            echo "  [错误] nftables 家宽白名单加载失败！已中止以免无白名单暴露端口，请检查内核 nftables 支持。" >&2
+            exit 1
         fi
     else
-        echo "  [警告] 白名单 IP (${RES_WHITELIST_IP}) 含非法地址，已跳过防火墙白名单以免断联！" >&2
+        echo "  [错误] 白名单 IP (${RES_WHITELIST_IP}) 含非法地址，已中止部署以防无白名单暴露端口！" >&2
+        exit 1
     fi
 elif [ "$MODE" = "1" ] && [ "$SUBMODE" = "2" ]; then
     systemctl disable --now "sb-res-guard-${LISTEN_PORT}.service" >/dev/null 2>&1 || true
@@ -2222,12 +2244,13 @@ elif [ "$MODE" = "1" ] && [ "$SUBMODE" = "2" ]; then
     systemctl daemon-reload >/dev/null 2>&1 || true
 fi
 
-# 方案 3 端口跳跃（覆盖前先停止旧服务，防止改端口残留旧 PREROUTING 规则）
+# 方案 3 端口跳跃（按端口独立命名服务，避免多实例互相覆盖）
 if [ "$MODE" = "3" ]; then
-    systemctl stop sb-hy2-hopping.service 2>/dev/null || true
-    cat << EOF > /etc/systemd/system/sb-hy2-hopping.service
+    HY2_HOP_SVC="sb-hy2-hopping-${LISTEN_PORT}.service"
+    systemctl stop "$HY2_HOP_SVC" 2>/dev/null || true
+    cat << EOF > "/etc/systemd/system/${HY2_HOP_SVC}"
 [Unit]
-Description=sing-box Hysteria 2 Port Hopping (IPv4/IPv6 Idempotent)
+Description=sing-box Hysteria 2 Port Hopping for Port ${LISTEN_PORT} (IPv4/IPv6 Idempotent)
 After=network.target
 
 [Service]
@@ -2239,7 +2262,7 @@ RemainAfterExit=yes
 [Install]
 WantedBy=multi-user.target
 EOF
-    systemctl daemon-reload && systemctl enable --now sb-hy2-hopping.service
+    systemctl daemon-reload && systemctl enable --now "$HY2_HOP_SVC"
 fi
 
 # 严格校验配置并启动 systemd 守护
@@ -2261,7 +2284,7 @@ OOMScoreAdjust=-500
 [Install]
 WantedBy=multi-user.target
 EOF
-systemctl daemon-reload && systemctl enable sing-box && systemctl restart sing-box
+systemctl daemon-reload && systemctl enable sing-box && (systemctl restart sing-box || true)
 sleep 1
 if ! systemctl is-active --quiet sing-box; then
     echo "[错误] sing-box 重启后未能保持运行，正在输出日志并自动回滚旧配置..." >&2
