@@ -123,13 +123,21 @@ check_exit_input() {
 }
 
 validate_port() {
-    check_exit_input "$1"
     local p="$1" def="$2"
     if [[ "$p" =~ ^[0-9]+$ ]] && [ "$p" -ge 1 ] && [ "$p" -le 65535 ]; then
         echo "$p"
     else
         printf "  ${ORANGE}-> [提示] 端口 '%s' 非法，已自动使用默认端口 %s${R}\n" "$p" "$def" >&2
         echo "$def"
+    fi
+}
+
+validate_client_count() {
+    local n="${1:-1}"
+    if [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] && [ "$n" -le 50 ]; then
+        echo "$n"
+    else
+        echo "1"
     fi
 }
 
@@ -181,12 +189,12 @@ if [ -z "$MODE" ]; then
     MODE="${MODE:-1}"
 fi
 
-LISTEN_PORT=""
-SUBMODE="1"
-REALITY_SNI="addons.mozilla.org"
+LISTEN_PORT="${LISTEN_PORT:-}"
+SUBMODE="${SUBMODE:-}"
+REALITY_SNI="${REALITY_SNI:-addons.mozilla.org}"
 REALITY_SELF_STEAL="0"
-CF_DOMAIN="cf.example.com"
-CF_OPT_HOST="www.visa.com.hk"
+CF_DOMAIN="${CF_DOMAIN:-cf.example.com}"
+CF_OPT_HOST="${CF_OPT_HOST:-www.visa.com.hk}"
 CF_ORIGIN_GUARD="${CF_ORIGIN_GUARD:-n}"
 
 setup_reality_self_steal_caddy() {
@@ -264,7 +272,6 @@ table inet reality_self_guard {
     chain input {
         type filter hook input priority 0; policy accept;
         iifname != "lo" tcp dport ${backend_port} drop
-        iifname != "lo" udp dport ${backend_port} drop
     }
 }
 EOF
@@ -290,9 +297,9 @@ EOF
     fi
     printf "  ${GREEN}[OK] Caddy 本机伪装站与 TLS 1.3 证书就绪 (https://%s -> 127.0.0.1:%s，已封锁外网直连 %s)${R}\n" "$domain" "$backend_port" "$backend_port"
 }
-HY2_BRUTAL="n"
-HY2_OBFS="n"
-ENABLE_RELAY="n"
+HY2_BRUTAL="${HY2_BRUTAL:-n}"
+HY2_OBFS="${HY2_OBFS:-n}"
+ENABLE_RELAY="${ENABLE_RELAY:-n}"
 RES_IP=""
 RES_PORT=""
 RES_SS_PASS=""
@@ -805,7 +812,7 @@ case "$MODE" in
         if [ "$AUTO_YES" = "1" ]; then
             SUBMODE="${SUBMODE:-1}"
             if [ "$SUBMODE" = "2" ]; then
-                DEF_PORT=$((20000 + RANDOM % 30000))
+                DEF_PORT=$((50001 + RANDOM % 10000))
                 LISTEN_PORT=$(validate_port "${PORT:-$DEF_PORT}" "$DEF_PORT")
                 RES_WHITELIST_IP="${WHITELIST_IP:-}"
             else
@@ -832,12 +839,14 @@ case "$MODE" in
         SUBMODE="${SUBMODE:-1}"
 
         if [ "$SUBMODE" = "2" ]; then
-            DEF_PORT=$((20000 + RANDOM % 30000))
+            DEF_PORT=$((50001 + RANDOM % 10000))
             read -rp "$(printf "  ${YELLOW}请输入家宽落地 SS-2022 监听端口 (回车默认随机高位端口 ${CYAN}${DEF_PORT}${YELLOW}): ${R}")" LISTEN_PORT
+            check_exit_input "$LISTEN_PORT"
             LISTEN_PORT=$(validate_port "${LISTEN_PORT:-$DEF_PORT}" "$DEF_PORT")
             read -rp "$(printf "  ${YELLOW}请输入允许连入的前置优化机 IP（留空不设白名单，多个用逗号分隔）: ${R}")" RES_WHITELIST_IP
         else
             read -rp "$(printf "  ${YELLOW}请输入 REALITY 监听端口 (回车默认 443，也可手动输入如 8443): ${R}")" LISTEN_PORT
+            check_exit_input "$LISTEN_PORT"
             LISTEN_PORT=$(validate_port "${LISTEN_PORT:-443}" 443)
             printf "\n  ${CYAN}─── 请选择 REALITY 回落目标域名 (SNI) ───${R}\n"
             printf "  ${GREEN}[1]${R} ${WHITE}按机房地区自动测速优选${R} ${ORANGE}★ 推荐：本土 5 站 + 全球兜底池 + 选后自动实时复检${R}\n"
@@ -865,7 +874,7 @@ case "$MODE" in
                     fi
                     ;;
                 2) REALITY_SNI="addons.mozilla.org" ;;
-                3) REALITY_SNI="www.openssl.org" ;;
+                3) REALITY_SNI="www.gentoo.org" ;;
                 4)
                     read -rp "$(printf "  ${YELLOW}-> 请输入自定义目标域名: ${R}")" SNI_CUSTOM
                     REALITY_SNI=$(clean_domain "${SNI_CUSTOM:-addons.mozilla.org}")
@@ -913,6 +922,7 @@ case "$MODE" in
             ENABLE_RELAY="${ENABLE_RELAY:-n}"
         else
         read -rp "$(printf "  ${YELLOW}请输入 Cloudflare 回源端口 (回车默认 2053，支持 443/2053/2083/2087/2096/8443): ${R}")" LISTEN_PORT
+        check_exit_input "$LISTEN_PORT"
         LISTEN_PORT=$(validate_port "${LISTEN_PORT:-2053}" 2053)
         case "$LISTEN_PORT" in
             443|2053|2083|2087|2096|8443) ;;
@@ -977,8 +987,9 @@ case "$MODE" in
             printf "  ${GREEN}[无交互模式]${R} MODE=3 PORT=%s SNI=%s BRUTAL=%s OBFS=%s\n" "$LISTEN_PORT" "$HY2_SNI" "$HY2_BRUTAL" "$HY2_OBFS"
         else
         read -rp "$(printf "  ${YELLOW}请输入 Hysteria 2 本地 UDP 监听端口 (回车默认 8443 错开 TCP 443，也可填 443): ${R}")" LISTEN_PORT
+        check_exit_input "$LISTEN_PORT"
         LISTEN_PORT=$(validate_port "${LISTEN_PORT:-8443}" 8443)
-        HY2_SNI_DEFAULT=$(python3 -c "import json,os; p='/etc/sing-box/config.json'; d=json.load(open(p)) if os.path.exists(p) else {}; print(next(((i.get('tls',{}).get('reality',{}).get('handshake',{}).get('server') or i.get('tls',{}).get('server_name') or '') for i in d.get('inbounds',[]) if i.get('type')=='vless' and i.get('tls',{}).get('reality',{}).get('enabled')), ''))" 2>/dev/null || true)
+        HY2_SNI_DEFAULT=$(python3 -c "import json,os; p='/etc/sing-box/config.json'; d=json.load(open(p)) if os.path.exists(p) else {}; print(next(((i.get('tls',{}).get('server_name') or ('' if i.get('tls',{}).get('reality',{}).get('handshake',{}).get('server') in ('127.0.0.1','::1','localhost') else i.get('tls',{}).get('reality',{}).get('handshake',{}).get('server')) or '') for i in d.get('inbounds',[]) if i.get('type')=='vless' and i.get('tls',{}).get('reality',{}).get('enabled')), ''))" 2>/dev/null || true)
         if [ -n "$HY2_SNI_DEFAULT" ]; then
             printf "  ${CYAN}提示：建议 Hysteria 2 伪装域名与本机 VLESS REALITY 保持一致（避免烂大街的 www.bing.com，同 IP 对外站点更统一）。${R}\n"
             read -rp "$(printf "  ${YELLOW}请输入 Hysteria 2 伪装域名 / SNI (回车自动沿用本机 VLESS SNI: %s，也可自定义): ${R}" "$HY2_SNI_DEFAULT")" HY2_SNI_IN
@@ -1071,7 +1082,8 @@ else:
             tls = inb.get('tls', {})
             if tls.get('reality', {}).get('enabled'):
                 sni = tls.get('server_name', 'addons.mozilla.org')
-                sid = (tls['reality'].get('short_id') or [''])[0]
+                _sids = tls['reality'].get('short_id')
+                sid = _sids if isinstance(_sids, str) else ((_sids or [''])[0])
                 try:
                     pbk = x25519_pub(tls['reality']['private_key'])
                 except Exception:
@@ -1409,14 +1421,10 @@ if [ ! -f /swapfile ]; then
     fi
 fi
 if swapon --show=NAME --noheadings 2>/dev/null | grep -qx "/swapfile"; then
-    grep -q "/swapfile" /etc/fstab || echo "/swapfile none swap sw,nofail 0 0" >> /etc/fstab
-    if [ -f /swap.img ] && [ "$(stat -c%s /swap.img 2>/dev/null || echo 1073741824)" -lt 943718400 ]; then
-        swapoff /swap.img 2>/dev/null || true
-        safe_sed_i '\|/swap\.img|d' /etc/fstab
-        rm -f /swap.img
-    fi
+    grep -qE '^[[:space:]]*/swapfile[[:space:]]' /etc/fstab || echo "/swapfile none swap sw,nofail 0 0" >> /etc/fstab
 fi
 
+SMTP_GUARD_OK=0
 if command -v nft >/dev/null 2>&1; then
     mkdir -p /etc/nftables.d
     cat << 'EOF' > /etc/nftables.d/smtp-guard.nft
@@ -1429,14 +1437,9 @@ table inet smtp_guard {
     }
 }
 EOF
-    if ! nft -f /etc/nftables.d/smtp-guard.nft 2>/dev/null; then
-        echo "  [警告] nftables 加载 smtp-guard 失败，尝试回退 iptables 封禁出站 TCP 25..." >&2
-        if command -v iptables >/dev/null 2>&1; then
-            iptables -C OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null || iptables -A OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null || true
-            ip6tables -C OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null || ip6tables -A OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null || true
-        fi
-    fi
-    cat << 'EOF' > /etc/systemd/system/smtp-guard.service
+    if nft -f /etc/nftables.d/smtp-guard.nft 2>/dev/null; then
+        SMTP_GUARD_OK=1
+        cat << 'EOF' > /etc/systemd/system/smtp-guard.service
 [Unit]
 Description=Block Outbound TCP 25 (SMTP Anti-Spam)
 After=network-online.target
@@ -1451,7 +1454,16 @@ ExecStop=/usr/sbin/nft delete table inet smtp_guard
 [Install]
 WantedBy=multi-user.target
 EOF
-    systemctl daemon-reload && systemctl enable --now smtp-guard.service >/dev/null 2>&1 || true
+        systemctl daemon-reload && systemctl enable --now smtp-guard.service >/dev/null 2>&1 || true
+    else
+        echo "  [警告] nftables 加载 smtp-guard 失败，尝试回退 iptables 封禁出站 TCP 25..." >&2
+    fi
+fi
+if [ "$SMTP_GUARD_OK" = "0" ] && command -v iptables >/dev/null 2>&1; then
+    if (iptables -C OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null || iptables -A OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null); then
+        SMTP_GUARD_OK=2
+    fi
+    ip6tables -C OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null || ip6tables -A OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null || true
 fi
 
 if [ "$MODE" = "2" ] && [[ "${CF_ORIGIN_GUARD:-n}" =~ ^[Yy]$ ]] && command -v nft >/dev/null 2>&1; then
@@ -1613,7 +1625,13 @@ EOF
 if [ "$MODE" = "4" ]; then
     echo "=================================================================="
     echo "  【方案 4】纯系统底层内核调优完成！BBR=$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null || echo N/A) MPTCP=$(sysctl -n net.mptcp.enabled 2>/dev/null || echo 0)"
-    echo "  出站 TCP 25: 已通过 smtp-guard.service 默认封禁"
+    if [ "${SMTP_GUARD_OK:-0}" = "1" ]; then
+        echo "  出站 TCP 25: 已通过 smtp-guard.service (nftables) 默认封禁"
+    elif [ "${SMTP_GUARD_OK:-0}" = "2" ]; then
+        echo "  出站 TCP 25: 已通过 iptables 临时封禁（nftables 不可用，重启后需手动持久化）"
+    else
+        echo "  出站 TCP 25: [警告] 防火墙加载失败，未能封禁出站 TCP 25（请检查内核模块或权限）"
+    fi
     echo "=================================================================="
     exit 0
 fi
@@ -1665,13 +1683,17 @@ fi
 
 if [ "$MODE" = "3" ]; then
     HY2_SNI="${HY2_SNI:-addons.mozilla.org}"
-    CUR_HY2_CN=$(openssl x509 -in /etc/sing-box/server.crt -noout -subject 2>/dev/null | sed -n 's/.*CN[[:space:]]*=[[:space:]]*\([^,/]*\).*/\1/p' || true)
-    if [ ! -f /etc/sing-box/server.crt ] || [ ! -f /etc/sing-box/server.key ] || { [ "$REUSING_PORT_CERT" != "1" ] && [ "$CUR_HY2_CN" != "$HY2_SNI" ]; }; then
-        openssl ecparam -genkey -name secp384r1 -out /etc/sing-box/server.key
-        openssl req -new -x509 -days 3650 -key /etc/sing-box/server.key -out /etc/sing-box/server.crt \
-          -subj "/CN=${HY2_SNI}" -addext "subjectAltName=DNS:${HY2_SNI}" 2>/dev/null
+    HY2_CERT="/etc/sing-box/hy2-${LISTEN_PORT}.crt"
+    HY2_KEY="/etc/sing-box/hy2-${LISTEN_PORT}.key"
+    if [ "$REUSING_PORT_CERT" != "1" ]; then
+        CUR_HY2_CN=$(openssl x509 -in "$HY2_CERT" -noout -subject 2>/dev/null | sed -n 's/.*CN[[:space:]]*=[[:space:]]*\([^,/]*\).*/\1/p' || true)
+        if [ ! -f "$HY2_CERT" ] || [ ! -f "$HY2_KEY" ] || [ "$CUR_HY2_CN" != "$HY2_SNI" ]; then
+            openssl ecparam -genkey -name secp384r1 -out "$HY2_KEY"
+            openssl req -new -x509 -days 3650 -key "$HY2_KEY" -out "$HY2_CERT" \
+              -subj "/CN=${HY2_SNI}" -addext "subjectAltName=DNS:${HY2_SNI}" 2>/dev/null
+        fi
+        chmod 644 "$HY2_CERT" && chmod 600 "$HY2_KEY"
     fi
-    chmod 644 /etc/sing-box/server.crt && chmod 600 /etc/sing-box/server.key
 fi
 
 if [ "$MODE" = "1" ] && [ "$REALITY_SELF_STEAL" = "1" ]; then
@@ -1715,8 +1737,9 @@ meta_path = '/etc/sing-box/.meta.json'
 if os.path.exists(cfg_path):
     try:
         cfg = json.load(open(cfg_path, encoding='utf-8'))
-    except Exception:
-        cfg = {}
+    except Exception as e:
+        print(f"[ERROR] 现有配置 {cfg_path} 解析失败，已中止以防覆盖丢失原有节点: {e}", file=sys.stderr)
+        sys.exit(1)
 else:
     cfg = {}
 meta = json.load(open(meta_path, encoding='utf-8')) if os.path.exists(meta_path) else {}
@@ -1773,6 +1796,15 @@ if existing_same and not (mode == '1' and submode == '2'):
         reused_inb = cand
     elif mode == '3' and cand.get('type') == 'hysteria2':
         reused_inb = cand
+
+if existing_same and reused_inb is None:
+    if mode == '1' and submode == '2':
+        if existing_same[0].get('type') != 'shadowsocks':
+            print(f"[ERROR] 端口 {port} 已被非 SS-2022 入站 ({existing_same[0].get('type')}) 占用，已中止以防误删老客户！请更换端口。", file=sys.stderr)
+            sys.exit(1)
+    else:
+        print(f"[ERROR] 端口 {port} 已被不兼容的现有入站占用，已中止以防误删老客户！请更换端口或先手动清理原配置。", file=sys.stderr)
+        sys.exit(1)
 
 if reused_inb is None:
     removed_tags = {i.get('tag') for i in existing_same if i.get('tag')}
@@ -1849,7 +1881,8 @@ elif mode == '1':
         reused_inb.setdefault('users', []).extend(new_users)
         rs = reused_inb.get('tls', {}).get('reality', {})
         sni = reused_inb.get('tls', {}).get('server_name', sni)
-        sid = (rs.get('short_id') or [''])[0]
+        _sids = rs.get('short_id')
+        sid = _sids if isinstance(_sids, str) else ((_sids or [''])[0])
         pub = meta.get(inb_tag, {}).get('pbk', '')
         if not pub and rs.get('private_key'):
             try:
@@ -1943,8 +1976,13 @@ elif mode == '2':
 elif mode == '3':
     pre = node_prefix or "SB-Hy2"
     pre_existing_users = []
-    fp = subprocess.check_output(['openssl', 'x509', '-in', '/etc/sing-box/server.crt', '-noout', '-sha256', '-fingerprint'], text=True).split('=', 1)[1].strip()
-    pub_pem = subprocess.check_output(['openssl', 'x509', '-in', '/etc/sing-box/server.crt', '-pubkey', '-noout'])
+    hy2_cert_path = (reused_inb.get('tls', {}).get('certificate_path') if reused_inb is not None else None) or f"/etc/sing-box/hy2-{port}.crt"
+    hy2_key_path = (reused_inb.get('tls', {}).get('key_path') if reused_inb is not None else None) or f"/etc/sing-box/hy2-{port}.key"
+    if not os.path.exists(hy2_cert_path) and os.path.exists('/etc/sing-box/server.crt'):
+        hy2_cert_path = '/etc/sing-box/server.crt'
+        hy2_key_path = '/etc/sing-box/server.key'
+    fp = subprocess.check_output(['openssl', 'x509', '-in', hy2_cert_path, '-noout', '-sha256', '-fingerprint'], text=True).split('=', 1)[1].strip()
+    pub_pem = subprocess.check_output(['openssl', 'x509', '-in', hy2_cert_path, '-pubkey', '-noout'])
     pub_der = subprocess.check_output(['openssl', 'pkey', '-pubin', '-outform', 'der'], input=pub_pem)
     spki = base64.b64encode(hashlib.sha256(pub_der).digest()).decode()
     if reused_inb is not None:
@@ -1971,8 +2009,8 @@ elif mode == '3':
             "tls": {
                 "enabled": True,
                 "server_name": hy2_sni,
-                "certificate_path": "/etc/sing-box/server.crt",
-                "key_path": "/etc/sing-box/server.key"
+                "certificate_path": hy2_cert_path,
+                "key_path": hy2_key_path
             },
             "masquerade": f"https://{hy2_sni}/"
         }
@@ -2176,7 +2214,7 @@ After=network.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'iptables -t nat -C PREROUTING -p udp -m addrtype --dst-type LOCAL --dport 20000:50000 -j REDIRECT --to-ports ${LISTEN_PORT} 2>/dev/null || iptables -t nat -A PREROUTING -p udp -m addrtype --dst-type LOCAL --dport 20000:50000 -j REDIRECT --to-ports ${LISTEN_PORT}; ip6tables -t nat -C PREROUTING -p udp -m addrtype --dst-type LOCAL --dport 20000:50000 -j REDIRECT --to-ports ${LISTEN_PORT} 2>/dev/null || ip6tables -t nat -A PREROUTING -p udp -m addrtype --dst-type LOCAL --dport 20000:50000 -j REDIRECT --to-ports ${LISTEN_PORT} 2>/dev/null || true'
+ExecStart=/bin/sh -ec 'iptables -t nat -C PREROUTING -p udp -m addrtype --dst-type LOCAL --dport 20000:50000 -j REDIRECT --to-ports ${LISTEN_PORT} 2>/dev/null || iptables -t nat -A PREROUTING -p udp -m addrtype --dst-type LOCAL --dport 20000:50000 -j REDIRECT --to-ports ${LISTEN_PORT}; if command -v ip6tables >/dev/null 2>&1; then ip6tables -t nat -C PREROUTING -p udp -m addrtype --dst-type LOCAL --dport 20000:50000 -j REDIRECT --to-ports ${LISTEN_PORT} 2>/dev/null || ip6tables -t nat -A PREROUTING -p udp -m addrtype --dst-type LOCAL --dport 20000:50000 -j REDIRECT --to-ports ${LISTEN_PORT} 2>/dev/null || true; fi'
 ExecStop=/bin/sh -c 'iptables -t nat -D PREROUTING -p udp -m addrtype --dst-type LOCAL --dport 20000:50000 -j REDIRECT --to-ports ${LISTEN_PORT} 2>/dev/null || true; ip6tables -t nat -D PREROUTING -p udp -m addrtype --dst-type LOCAL --dport 20000:50000 -j REDIRECT --to-ports ${LISTEN_PORT} 2>/dev/null || true'
 RemainAfterExit=yes
 
