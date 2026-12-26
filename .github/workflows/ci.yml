@@ -95,8 +95,8 @@ jobs:
           assert "pbk=&" not in out2 and "pbk=" in out2, out2
           cfg = json.load(open("/etc/sing-box/config.json", encoding="utf-8"))
           rules = cfg["route"]["rules"]
-          assert any(r.get("auth_user") == ["VIP|SB-u1", 'VIP|SB-u"2'] and str(r.get("outbound", "")).startswith("out-res-") for r in rules), rules
-          assert not any(r.get("inbound") == ["in-vless-443"] for r in rules), rules
+          assert any(r.get("inbound") == ["in-vless-443"] and r.get("auth_user") == ["VIP|SB-u1", 'VIP|SB-u"2'] and str(r.get("outbound", "")).startswith("out-res-") for r in rules), rules
+          assert not any(r.get("inbound") == ["in-vless-443"] and not r.get("auth_user") for r in rules), rules
           subprocess.check_call(["/usr/local/bin/sing-box", "check", "-c", "/etc/sing-box/config.json"])
 
           # Mode 5 export must output ALL 3 users

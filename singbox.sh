@@ -2099,7 +2099,7 @@ if relay_tag:
     else:
         relay_rules.append({"inbound": [inb_tag], "action": "route", "outbound": relay_tag})
 
-relayed_inb_set = {t for rr in relay_rules for t in rr.get('inbound', [])}
+relayed_inb_set = {t for rr in relay_rules if not rr.get('auth_user') for t in rr.get('inbound', [])}
 has_direct_inb = bool(active_inb_tags - relayed_inb_set) or reused_direct_split
 
 rules = [
