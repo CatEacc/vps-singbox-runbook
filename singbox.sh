@@ -141,6 +141,18 @@ validate_client_count() {
     fi
 }
 
+get_ssh_ports() {
+    local ports=""
+    if command -v sshd >/dev/null 2>&1; then
+        ports=$(sshd -T 2>/dev/null | awk '$1=="port"{print $2}')
+    fi
+    if [ -z "$ports" ] && [ -f /etc/ssh/sshd_config ]; then
+        ports=$(awk '/^[[:space:]]*Port[[:space:]]+[0-9]+/{print $2}' /etc/ssh/sshd_config 2>/dev/null)
+    fi
+    [ -z "$ports" ] && ports="22"
+    printf "%s\n" "$ports" | sort -u
+}
+
 clean_domain() {
     printf "%s" "$1" | sed -E 's#^https?://##; s#/.*$##; s#:[0-9]+$##' | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]'
 }
@@ -1467,6 +1479,10 @@ if [ "$SMTP_GUARD_OK" = "0" ] && command -v iptables >/dev/null 2>&1; then
 fi
 
 if [ "$MODE" = "2" ] && [[ "${CF_ORIGIN_GUARD:-n}" =~ ^[Yy]$ ]] && command -v nft >/dev/null 2>&1; then
+    if get_ssh_ports | grep -qx "$LISTEN_PORT"; then
+        echo "  [错误] Cloudflare 回源端口 ${LISTEN_PORT} 与当前 SSH 管理端口冲突，已中止加载白名单以防 SSH 失联！请更换回源端口。" >&2
+        exit 1
+    fi
     _cf_v4=$(curl -fsSm 8 https://www.cloudflare.com/ips-v4 2>/dev/null | grep -E '^[0-9./]+$' || true)
     _cf_v6=$(curl -fsSm 8 https://www.cloudflare.com/ips-v6 2>/dev/null | grep -E '^[0-9a-fA-F:/]+$' || true)
     _cf_v4_cnt=$(printf '%s\n' "$_cf_v4" | grep -c '/' || true)
@@ -1474,10 +1490,13 @@ if [ "$MODE" = "2" ] && [[ "${CF_ORIGIN_GUARD:-n}" =~ ^[Yy]$ ]] && command -v nf
         _cf_v4_csv=$(printf '%s\n' "$_cf_v4" | paste -sd ',' -)
         _cf_v6_csv=$(printf '%s\n' "$_cf_v6" | paste -sd ',' -)
         mkdir -p /etc/nftables.d
+        CF_TBL="cf_origin_guard_${LISTEN_PORT}"
+        CF_NFT="/etc/nftables.d/cf-origin-guard-${LISTEN_PORT}.nft"
+        CF_SVC="cf-origin-guard-${LISTEN_PORT}.service"
         {
-            echo "table inet cf_origin_guard"
-            echo "delete table inet cf_origin_guard"
-            echo "table inet cf_origin_guard {"
+            echo "table inet ${CF_TBL}"
+            echo "delete table inet ${CF_TBL}"
+            echo "table inet ${CF_TBL} {"
             echo "    chain input {"
             echo "        type filter hook input priority filter; policy accept;"
             echo "        tcp dport ${LISTEN_PORT} iifname \"lo\" accept"
@@ -1488,25 +1507,25 @@ if [ "$MODE" = "2" ] && [[ "${CF_ORIGIN_GUARD:-n}" =~ ^[Yy]$ ]] && command -v nf
             echo "        tcp dport ${LISTEN_PORT} drop"
             echo "    }"
             echo "}"
-        } > /etc/nftables.d/cf-origin-guard.nft
-        if nft -f /etc/nftables.d/cf-origin-guard.nft 2>/dev/null; then
-            cat << 'EOF' > /etc/systemd/system/cf-origin-guard.service
+        } > "$CF_NFT"
+        if nft -f "$CF_NFT" 2>/dev/null; then
+            cat << EOF > "/etc/systemd/system/${CF_SVC}"
 [Unit]
-Description=Allow Only Cloudflare Origin IPs on CF Backhaul Port
+Description=Allow Only Cloudflare Origin IPs on CF Backhaul Port ${LISTEN_PORT}
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/sbin/nft -f /etc/nftables.d/cf-origin-guard.nft
-ExecStop=/usr/sbin/nft delete table inet cf_origin_guard
+ExecStart=/usr/sbin/nft -f ${CF_NFT}
+ExecStop=/usr/sbin/nft delete table inet ${CF_TBL}
 
 [Install]
 WantedBy=multi-user.target
 EOF
-            systemctl daemon-reload && systemctl enable --now cf-origin-guard.service >/dev/null 2>&1 || true
-            printf "  ${GREEN}-> [防扫已生效]${R} 回源端口 ${WHITE}%s${R} 已通过 nftables 锁定仅放行 Cloudflare 官方 IP 段（防 Censys/Shodan 直扫）。\n" "$LISTEN_PORT"
+            systemctl daemon-reload && systemctl enable --now "${CF_SVC}" >/dev/null 2>&1 || true
+            printf "  ${GREEN}-> [防扫已生效]${R} 回源端口 ${WHITE}%s${R} 已通过 nftables 独立表锁定仅放行 Cloudflare 官方 IP 段 (%s)。\n" "$LISTEN_PORT" "$CF_SVC"
         else
             printf "  ${ORANGE}-> [警告] nftables 加载 cf-origin-guard 失败，已跳过回源白名单锁定。${R}\n" >&2
         fi
@@ -1707,7 +1726,7 @@ CF_DOMAIN="$CF_DOMAIN" HY2_BRUTAL="$HY2_BRUTAL" HY2_OBFS="${HY2_OBFS:-n}" SERVER
 ENABLE_RELAY="$ENABLE_RELAY" RES_PROTO="${RES_PROTO:-ss}" RES_IP="$RES_IP" RES_PORT="$RES_PORT" RES_USER="${RES_USER:-}" RES_SS_PASS="$RES_SS_PASS" \
 NODE_PREFIX="${NODE_PREFIX:-}" CLIENT_COUNT="${CLIENT_COUNT:-1}" CLIENT_REMARKS="${CLIENT_REMARKS:-}" \
 python3 - << 'PYEOF' > /tmp/sb_result.txt
-import json, os, uuid, secrets, subprocess, base64, hashlib, urllib.parse, re
+import json, os, sys, uuid, secrets, subprocess, base64, hashlib, urllib.parse, re
 os.umask(0o077)
 
 mode = os.environ['MODE']
@@ -2148,9 +2167,9 @@ if user_cnt == 0:
 v4 = [str(n) for n in ipaddress.collapse_addresses(v4_nets)]
 v6 = [str(n) for n in ipaddress.collapse_addresses(v6_nets)]
 lines = [
-    "table inet sb_res_guard",
-    "delete table inet sb_res_guard",
-    "table inet sb_res_guard {",
+    f"table inet sb_res_guard_{port}",
+    f"delete table inet sb_res_guard_{port}",
+    f"table inet sb_res_guard_{port} {{",
     f"    set trusted_relays_v4 {{ type ipv4_addr; flags interval; elements = {{ {', '.join(v4)} }}; }}",
     f"    set trusted_relays_v6 {{ type ipv6_addr; flags interval; elements = {{ {', '.join(v6)} }}; }}",
     "    chain input {",
@@ -2164,33 +2183,32 @@ lines = [
     f"        tcp dport {port} drop",
     f"        udp dport {port} drop",
     "    }",
-    "    chain output {",
-    "        type filter hook output priority filter; policy accept;",
-    "        tcp dport 25 reject with tcp reset",
-    "    }",
     "}",
 ]
-open("/etc/nftables.d/sb-res-guard.nft", "w", encoding="utf-8").write("\n".join(lines) + "\n")
+open(f"/etc/nftables.d/sb-res-guard-{port}.nft", "w", encoding="utf-8").write("\n".join(lines) + "\n")
 NFTPY
     then
-        if nft -f /etc/nftables.d/sb-res-guard.nft; then
-            cat << 'EOF' > /etc/systemd/system/sb-res-guard.service
+        SB_RES_TBL="sb_res_guard_${LISTEN_PORT}"
+        SB_RES_NFT="/etc/nftables.d/sb-res-guard-${LISTEN_PORT}.nft"
+        SB_RES_SVC="sb-res-guard-${LISTEN_PORT}.service"
+        if nft -f "$SB_RES_NFT"; then
+            cat << EOF > "/etc/systemd/system/${SB_RES_SVC}"
 [Unit]
-Description=sing-box Residential Landing Port Whitelist
+Description=sing-box Residential Landing Port ${LISTEN_PORT} Whitelist
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/sbin/nft -f /etc/nftables.d/sb-res-guard.nft
-ExecStop=/usr/sbin/nft delete table inet sb_res_guard
+ExecStart=/usr/sbin/nft -f ${SB_RES_NFT}
+ExecStop=/usr/sbin/nft delete table inet ${SB_RES_TBL}
 
 [Install]
 WantedBy=multi-user.target
 EOF
-            systemctl daemon-reload && systemctl enable --now sb-res-guard.service >/dev/null 2>&1 || true
-            echo "  [OK] 家宽端口 ${LISTEN_PORT} 白名单已生效并配置开机自启 (sb-res-guard.service)"
+            systemctl daemon-reload && systemctl enable --now "${SB_RES_SVC}" >/dev/null 2>&1 || true
+            echo "  [OK] 家宽端口 ${LISTEN_PORT} 独立白名单已生效并配置开机自启 (${SB_RES_SVC})"
         else
             echo "  [警告] nftables 家宽白名单加载失败！请检查内核 nftables 支持！" >&2
         fi
@@ -2198,9 +2216,9 @@ EOF
         echo "  [警告] 白名单 IP (${RES_WHITELIST_IP}) 含非法地址，已跳过防火墙白名单以免断联！" >&2
     fi
 elif [ "$MODE" = "1" ] && [ "$SUBMODE" = "2" ]; then
-    systemctl disable --now sb-res-guard.service >/dev/null 2>&1 || true
-    nft delete table inet sb_res_guard >/dev/null 2>&1 || true
-    rm -f /etc/nftables.d/sb-res-guard.nft /etc/systemd/system/sb-res-guard.service
+    systemctl disable --now "sb-res-guard-${LISTEN_PORT}.service" >/dev/null 2>&1 || true
+    nft delete table inet "sb_res_guard_${LISTEN_PORT}" >/dev/null 2>&1 || true
+    rm -f "/etc/nftables.d/sb-res-guard-${LISTEN_PORT}.nft" "/etc/systemd/system/sb-res-guard-${LISTEN_PORT}.service"
     systemctl daemon-reload >/dev/null 2>&1 || true
 fi
 
