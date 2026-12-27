@@ -23,7 +23,7 @@
   <a href="https://cateacc.github.io/"><b>Portal</b></a>
 </p>
 
-<p><strong>No panel. No Docker. Zero deprecations. ~20MB RAM.</strong></p>
+<p><strong>Single-binary sing-box setup with no panel or Docker (~20MB RAM, zero deprecation warnings).</strong></p>
 
 <sub><b>Zero-deprecation sing-box v1.14.11 single-binary deployment script</b> — ~20MB resident memory, zero panel overhead, 7 interactive modes covering VLESS REALITY Vision, Hysteria2 (port hopping + optional Salamander obfuscation + <code>pinSHA256</code>), WebSocket + Cloudflare CDN, per-user <code>auth_user</code> residential relay routing, and Clash/Mihomo YAML export.</sub>
 
@@ -61,7 +61,7 @@ npx skills add CatEacc/vps-singbox-runbook
 | **1** | **VLESS + TCP + REALITY (Vision)** | Primary low-latency daily driver with audited 9-region non-Cloudflare SNI probing |
 | **2** | **Hysteria2 (QUIC)** | High-packet-loss or congested networks; supports UDP port hopping, optional Salamander obfuscation, and `pinSHA256` / SPKI pinning |
 | **3** | **VLESS + WebSocket + TLS (CF CDN)** | Rescuing blocked IPs or mobile carrier routes via Cloudflare CDN with live preferred-IP testing |
-| **4** | **Dual-Stack (REALITY + Hysteria2)** | Best of both worlds on a single VPS (TCP REALITY + UDP Hysteria2 fallback) |
+| **4** | **Dual-Stack (REALITY + Hysteria2)** | Runs TCP REALITY and UDP Hysteria2 fallback together on a single VPS |
 | **5** | **Export Links & Clash/Mihomo YAML** | Re-print all user share links (`vless://`, `hysteria2://`), QR codes, and Clash/Mihomo YAML configs |
 | **6** | **Multi-User & Residential Relay** | Add 1-50 users on the same port and route selected `auth_user` entries through external SOCKS5/HTTP residential proxies without hijacking direct users |
 | **7** | **Status / Update / Uninstall** | Inspect service health, upgrade `sing-box`, or cleanly remove the installation |
