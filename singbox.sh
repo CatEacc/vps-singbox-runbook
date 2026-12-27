@@ -2071,6 +2071,7 @@ elif mode == '1':
 elif mode == '2':
     pre = node_prefix or "SB-CF-WS"
     pre_existing_users = []
+    ws_path = "/vless-ws"
     if reused_inb is not None:
         pre_existing_users = [u.get('name', '') for u in reused_inb.get('users', []) if u.get('name')]
         ex_names = set(pre_existing_users)
@@ -2078,6 +2079,7 @@ elif mode == '2':
         new_users = [{"name": nm, "uuid": str(uuid.uuid4())} for nm in new_user_names]
         reused_inb.setdefault('users', []).extend(new_users)
         cf_domain = reused_inb.get('tls', {}).get('server_name', cf_domain)
+        ws_path = reused_inb.get('transport', {}).get('path') or "/vless-ws"
         print("REUSED_EXISTING=1")
     else:
         new_user_names = make_names(pre, set())
@@ -2097,16 +2099,17 @@ elif mode == '2':
             },
             "transport": {
                 "type": "ws",
-                "path": "/vless-ws",
+                "path": ws_path,
                 "headers": {"Host": cf_domain}
             }
         })
     print("RESULT_TYPE=LINK")
+    ws_path_q = urllib.parse.quote(ws_path, safe="")
     for uo in new_users:
         nm_c = uo['name'].replace('\t', ' ').replace('\r', '').replace('\n', '')
-        lnk = f"vless://{uo['uuid']}@{cf_domain}:{port}?type=ws&security=tls&path=%2Fvless-ws&host={cf_domain}&sni={cf_domain}&alpn=http%2F1.1&fp=chrome#{urllib.parse.quote(nm_c)}"
+        lnk = f"vless://{uo['uuid']}@{cf_domain}:{port}?type=ws&security=tls&path={ws_path_q}&host={cf_domain}&sni={cf_domain}&alpn=http%2F1.1&fp=chrome#{urllib.parse.quote(nm_c)}"
         share_items.append((nm_c, lnk))
-        print(f'CLASH_YAML_ITEM={nm_c}\t- {{name: {json.dumps(nm_c, ensure_ascii=False)}, type: vless, server: "{cf_domain}", port: {port}, uuid: "{uo["uuid"]}", udp: true, tls: true, servername: "{cf_domain}", network: ws, ws-opts: {{path: "/vless-ws", headers: {{Host: "{cf_domain}"}}}}, client-fingerprint: chrome}}')
+        print(f'CLASH_YAML_ITEM={nm_c}\t- {{name: {json.dumps(nm_c, ensure_ascii=False)}, type: vless, server: "{cf_domain}", port: {port}, uuid: "{uo["uuid"]}", udp: true, tls: true, servername: "{cf_domain}", network: ws, ws-opts: {{path: {json.dumps(ws_path)}, headers: {{Host: "{cf_domain}"}}}}, client-fingerprint: chrome}}')
 
 elif mode == '3':
     pre = node_prefix or "SB-Hy2"
