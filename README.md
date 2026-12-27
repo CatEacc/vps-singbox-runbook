@@ -1,6 +1,15 @@
-# 介绍
+# vps-singbox-runbook
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![English](https://img.shields.io/badge/Docs-English-blue)](docs/README_EN.md)
+[![Russian](https://img.shields.io/badge/Docs-%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-blue)](docs/README_RU.md)
+[![Website](https://img.shields.io/badge/Website-cateacc.github.io-blue)](https://cateacc.github.io/)
+[![Telegram Channel](https://img.shields.io/badge/Telegram-Channel-blue)](https://t.me/CatCryptoMaster)
+[![Telegram Group](https://img.shields.io/badge/Telegram-Group-blue)](https://t.me/loorigroup)
 
 256M 小鸡也能稳跑的 **sing-box v1.14+** 一键搭建脚本，无面板单文件仅占 **~20MB 内存**，买完海外 VPS 粘进终端跑完就能直接拿到独享节点。
+
+> **环境要求**：支持 Debian / Ubuntu / Alpine Linux，需 `root` 权限，支持 `amd64` / `arm64` 架构。
 
 ![sing-box 交互菜单实拍](docs/singbox_menu.png)
 
@@ -56,6 +65,7 @@ npx skills add CatEacc/vps-singbox-runbook
 - **手动运维与避坑手册**：[sing-box v1.14+ 生产运维手册](docs/MANUAL_RUNBOOK.md)（零弃用铁律 / 256M 调优 / 双层封 25 / 客户端排障）
 - **30 秒四端极速上手页**：[自动识别 Win / Mac / iPhone / Android 照红框点](https://cateacc.github.io/start.html)
 - **在线工具与门户**：[100 分网络防泄漏在线自检](https://cateacc.github.io/check.html) · [开源总门户](https://cateacc.github.io/)
+- **姊妹仓库（Xray + 3x-ui 面板版）**：[vps-xray-runbook（Xray-core + 3x-ui 双路线一键脚本）](https://github.com/CatEacc/vps-xray-runbook)
 - **多语言文档**：[English](docs/README_EN.md) · [Русский](docs/README_RU.md)
 - **原生双 ISP 家宽**：美国 ATT / Verizon / 台湾 HiNet 合租或独享按需定制，私信看实测与报价 https://t.me/yuanshenSHBot
 
@@ -73,7 +83,10 @@ npx skills add CatEacc/vps-singbox-runbook
 
 AI Agent Skill:
   npx skills add CatEacc/vps-singbox-runbook
-
-反馈问题: https://github.com/CatEacc/vps-singbox-runbook/issues
-频道 / 群: https://t.me/CatCryptoMaster · https://t.me/loorigroup
 ```
+
+# 社区与许可
+
+- **问题反馈**：[提交 GitHub Issue](https://github.com/CatEacc/vps-singbox-runbook/issues)
+- **Telegram**：[公告频道](https://t.me/CatCryptoMaster) · [交流群组](https://t.me/loorigroup)
+- **开源协议**：本项目基于 [MIT License](LICENSE) 开源。
