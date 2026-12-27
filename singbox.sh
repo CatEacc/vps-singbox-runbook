@@ -21,6 +21,8 @@ SCRIPT_TMPDIR=$(mktemp -d /tmp/sb-runbook.XXXXXX)
 trap 'rm -rf /tmp/sb_result.txt "${SCRIPT_TMPDIR:-}"' EXIT
 
 SB_VERSION="1.14.11"
+SB_SHA256_AMD64="4ee312005becc6cdb9315508f42238d2908eac62cde895d2000aa278ec7feeec"
+SB_SHA256_ARM64="ec4d676f4f92b6f75065eb9b8e5ea9a3f4181d0624ba1517b5bebd4409bf4182"
 
 if [ "$(id -u)" != "0" ]; then
     echo "[错误] 必须以 root 用户运行此脚本！请先执行 sudo -i"
@@ -315,7 +317,7 @@ ENABLE_RELAY="${ENABLE_RELAY:-n}"
 RES_IP="${RES_IP:-}"
 RES_PORT="${RES_PORT:-}"
 RES_SS_PASS="${RES_SS_PASS:-}"
-RES_WHITELIST_IP="${RES_WHITELIST_IP:-}"
+RES_WHITELIST_IP="${RES_WHITELIST_IP:-${WHITELIST_IP:-}}"
 
 verify_reality_sni() {
     local target_sni="$1"
@@ -750,7 +752,7 @@ prompt_relay_target() {
             local remote_out=""
             if command -v sshpass >/dev/null 2>&1; then
                 remote_out=$(SSHPASS="$RES_SSH_PASS" sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -p "$RES_SSH_PORT" "root@${RES_SSH_IP}" \
-                    "curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox.sh -o /tmp/_res_sb.sh && printf '2\n\n%s\n' '${safe_src_ip}' | bash /tmp/_res_sb.sh 1; rm -f /tmp/_res_sb.sh" 2>&1 || true)
+                    "curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox.sh -o /tmp/_res_sb.sh && AUTO_YES=1 SUBMODE=2 RES_WHITELIST_IP='${safe_src_ip}' bash /tmp/_res_sb.sh 1; rm -f /tmp/_res_sb.sh" 2>&1 || true)
             fi
             unset RES_SSH_PASS SSHPASS
             RES_IP=$(printf "%s\n" "$remote_out" | grep -oE 'SS_IP=[^[:space:]]+' | tail -n 1 | cut -d'=' -f2- || true)
@@ -826,7 +828,7 @@ case "$MODE" in
             if [ "$SUBMODE" = "2" ]; then
                 DEF_PORT=$((50001 + RANDOM % 10000))
                 LISTEN_PORT=$(validate_port "${PORT:-$DEF_PORT}" "$DEF_PORT")
-                RES_WHITELIST_IP="${WHITELIST_IP:-}"
+                RES_WHITELIST_IP="${WHITELIST_IP:-${RES_WHITELIST_IP:-}}"
             else
                 LISTEN_PORT=$(validate_port "${PORT:-443}" 443)
                 if [ -n "${SNI:-}" ]; then
@@ -1545,7 +1547,8 @@ elif [ "$MODE" = "2" ]; then
     systemctl daemon-reload >/dev/null 2>&1 || true
 fi
 
-cat << 'EOF' > /etc/systemd/journald.conf
+mkdir -p /etc/systemd/journald.conf.d
+cat << 'EOF' > /etc/systemd/journald.conf.d/99-vps-limit.conf
 [Journal]
 SystemMaxUse=50M
 SystemMaxFileSize=10M
@@ -1671,8 +1674,8 @@ fi
 # ------------------------------------------------------------------------------
 echo "[3/4] 下载官方 sing-box v${SB_VERSION}..."
 case "$ARCH_INFO" in
-    x86_64|amd64)   SB_ARCH="amd64" ;;
-    aarch64|arm64)  SB_ARCH="arm64" ;;
+    x86_64|amd64)   SB_ARCH="amd64"; SB_EXPECTED_SHA="$SB_SHA256_AMD64" ;;
+    aarch64|arm64)  SB_ARCH="arm64"; SB_EXPECTED_SHA="$SB_SHA256_ARM64" ;;
     *)              echo "[错误] 暂不支持架构: ${ARCH_INFO}"; exit 1 ;;
 esac
 
@@ -1683,6 +1686,13 @@ else
     SB_DL_DIR="${SCRIPT_TMPDIR}/sb-dl"
     mkdir -p "$SB_DL_DIR"
     curl -fsSL --connect-timeout 15 --max-time 180 --retry 2 --retry-delay 2 -o "${SB_DL_DIR}/sb.tar.gz" "https://github.com/SagerNet/sing-box/releases/download/v${SB_VERSION}/sing-box-${SB_VERSION}-linux-${SB_ARCH}.tar.gz"
+    if command -v sha256sum >/dev/null 2>&1; then
+        SB_ACTUAL_SHA=$(sha256sum "${SB_DL_DIR}/sb.tar.gz" | awk '{print $1}')
+        if [ "$SB_ACTUAL_SHA" != "$SB_EXPECTED_SHA" ]; then
+            echo "[错误] sing-box 安装包 SHA256 校验失败 (期望: ${SB_EXPECTED_SHA}, 实际: ${SB_ACTUAL_SHA})" >&2
+            exit 1
+        fi
+    fi
     tar -xzf "${SB_DL_DIR}/sb.tar.gz" -C "$SB_DL_DIR"
     install -m 755 "${SB_DL_DIR}/sing-box-${SB_VERSION}-linux-${SB_ARCH}/sing-box" /usr/local/bin/sing-box.new && mv -f /usr/local/bin/sing-box.new /usr/local/bin/sing-box
     rm -rf "$SB_DL_DIR"
@@ -2177,10 +2187,22 @@ if len(share_items) == 1:
     print(f"SHARE_LINK={share_items[0][1]}")
 
 relay_rules = []
+custom_rules = []
 reused_direct_split = False
 active_inb_tags = {i.get('tag') for i in inbounds if i.get('tag')}
 active_out_tags = {o.get('tag') for o in outbounds if o.get('tag')}
+managed_rules = (
+    {"action": "sniff"},
+    {"protocol": "bittorrent", "action": "reject"},
+    {"port": [25], "action": "reject"},
+    {"ip_is_private": True, "action": "reject"},
+    {"rule_set": "geoip-cn", "action": "reject"},
+    {"domain_suffix": ["dl.google.com", "gvt1.com", "gvt2.com"], "action": "route", "outbound": "direct"},
+    {"action": "resolve", "strategy": "ipv4_only"},
+)
 for r in cfg.get('route', {}).get('rules', []):
+    if r in managed_rules:
+        continue
     if r.get('action') == 'route' and r.get('outbound') in active_out_tags and str(r.get('outbound', '')).startswith('out-res-'):
         if r.get('auth_user'):
             relay_rules.append(r)
@@ -2200,6 +2222,8 @@ for r in cfg.get('route', {}).get('rules', []):
             kept = [t for t in inb_list if (reused_inb is not None or t != inb_tag) and t not in removed_tags and t in active_inb_tags]
             if kept:
                 relay_rules.append({"inbound": kept, "action": "route", "outbound": r['outbound']})
+        continue
+    custom_rules.append(r)
 if relay_tag:
     if relay_per_user and new_user_names:
         relay_rules.insert(0, {"inbound": [inb_tag], "auth_user": new_user_names, "action": "route", "outbound": relay_tag})
@@ -2218,14 +2242,17 @@ rules = [
 ]
 # 中转流量在此直接按原域名转发至后端家宽落地，避免前置机本地 DNS 污染出口地理就近解析
 rules.extend(relay_rules)
+# 保留用户手工添加的自定义路由规则
+rules.extend(custom_rules)
 
+old_rule_sets = [rs for rs in cfg.get('route', {}).get('rule_set', []) if rs.get('tag') != 'geoip-cn']
 rule_sets = [{
     "type": "remote",
     "tag": "geoip-cn",
     "format": "binary",
     "url": "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs",
     "http_client": "direct-http"
-}]
+}] + old_rule_sets
 
 # 本机直连流量：仅放行 Google Play 下载域防误杀（不放行整包 geosite-google，避免手工加落地时截胡 STUN/Google），再执行 resolve 触发私网/回国 IP 强校验（sing-box v1.11+ 必配）
 if has_direct_inb or not relay_rules:
@@ -2239,6 +2266,10 @@ outbounds = [o for o in outbounds if not o.get('tag', '').startswith('out-res') 
 
 cfg['inbounds'] = inbounds
 cfg['outbounds'] = outbounds
+cfg.setdefault('experimental', {}).setdefault('cache_file', {
+    "enabled": True,
+    "path": "/etc/sing-box/cache.db"
+})
 cfg['route'] = {
     "rules": rules,
     "rule_set": rule_sets,
@@ -2250,10 +2281,16 @@ tmp_cfg = cfg_path + '.new'
 with open(tmp_cfg, 'w', encoding='utf-8') as f:
     json.dump(cfg, f, indent=2)
 os.chmod(tmp_cfg, 0o600)
-import sys
+import sys, glob, time
 subprocess.check_call(['/usr/local/bin/sing-box', 'check', '-c', tmp_cfg], stdout=sys.stderr)
 if os.path.exists(cfg_path):
-    os.replace(cfg_path, cfg_path + '.bak')
+    os.replace(cfg_path, f"{cfg_path}.bak.{int(time.time())}")
+    baks = sorted(glob.glob(f"{cfg_path}.bak.*"), reverse=True)
+    for old_bak in baks[5:]:
+        try:
+            os.remove(old_bak)
+        except OSError:
+            pass
 os.replace(tmp_cfg, cfg_path)
 tmp_meta = meta_path + '.new'
 with open(tmp_meta, 'w', encoding='utf-8') as mf:
@@ -2312,8 +2349,10 @@ sleep 1
 if ! systemctl is-active --quiet sing-box; then
     echo "[错误] sing-box 重启后未能保持运行，正在输出日志并自动回滚旧配置..." >&2
     journalctl -u sing-box -n 20 --no-pager >&2 || true
-    if [ -f /etc/sing-box/config.json.bak ]; then
-        cp -f /etc/sing-box/config.json.bak /etc/sing-box/config.json
+    # shellcheck disable=SC2012
+    LATEST_BAK=$(ls -1 /etc/sing-box/config.json.bak.* 2>/dev/null | sort -r | head -n 1 || true)
+    if [ -n "$LATEST_BAK" ] && [ -f "$LATEST_BAK" ]; then
+        cp -f "$LATEST_BAK" /etc/sing-box/config.json
         systemctl restart sing-box 2>/dev/null || true
     fi
     exit 1

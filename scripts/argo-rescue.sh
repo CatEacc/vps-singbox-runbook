@@ -58,12 +58,18 @@ install_cloudflared() {
 write_info() {
     mkdir -p "$ARGO_DIR"
     cat > "${ARGO_DIR}/meta.env" << EOF
-ARGO_MODE="$1"
-ARGO_PORT="$2"
-ARGO_DOMAIN="$3"
-ARGO_SCHEME="$4"
+ARGO_MODE=$1
+ARGO_PORT=$2
+ARGO_DOMAIN=$3
+ARGO_SCHEME=$4
 EOF
     chmod 600 "${ARGO_DIR}/meta.env"
+}
+
+read_meta_val() {
+    local key="$1"
+    [ -f "${ARGO_DIR}/meta.env" ] || return 0
+    awk -F= -v k="$key" '$1 == k {sub(/^[^=]*=/, ""); gsub(/^"|"$/, ""); print; exit}' "${ARGO_DIR}/meta.env"
 }
 
 start_quick_tunnel() {
@@ -71,6 +77,14 @@ start_quick_tunnel() {
     install_cloudflared
     local target_port="${1:-2053}"
     local target_scheme="${2:-https}"
+    if [[ ! "$target_port" =~ ^[0-9]+$ ]] || [ "$target_port" -lt 1 ] || [ "$target_port" -gt 65535 ]; then
+        printf "  ${RED}[错误]${R} 端口非法: %s（仅支持 1-65535）\n" "$target_port" >&2
+        exit 1
+    fi
+    if [ "$target_scheme" != "http" ] && [ "$target_scheme" != "https" ]; then
+        printf "  ${RED}[错误]${R} 协议非法: %s（仅支持 http 或 https）\n" "$target_scheme" >&2
+        exit 1
+    fi
     local tls_flag=""
     if [ "$target_scheme" = "https" ]; then
         tls_flag="--no-tls-verify"
@@ -125,17 +139,19 @@ start_fixed_tunnel() {
     if [ -z "$token" ] && [ -t 0 ]; then
         read -rp "  请输入 Cloudflare Zero Trust 固定隧道 Token (eyJ...): " token
     fi
-    if [ -z "$token" ]; then
-        printf "  ${RED}[错误]${R} 缺少 ARGO_TOKEN，请传入环境变量 ARGO_TOKEN 或交互输入。\n" >&2
+    token=$(printf '%s' "$token" | tr -d '[:space:]')
+    if [ -z "$token" ] || [[ ! "$token" =~ ^[A-Za-z0-9._=+/-]+$ ]]; then
+        printf "  ${RED}[错误]${R} ARGO_TOKEN 缺失或格式非法，请传入合法的 Cloudflare Tunnel Token。\n" >&2
         exit 1
     fi
     if [ -z "$domain" ] && [ -t 0 ]; then
         read -rp "  请输入你在 CF 后台绑定的隧道域名 (可选，仅用于备忘展示): " domain || true
     fi
+    domain=$(printf '%s' "$domain" | tr -d '[:space:]')
 
     systemctl stop cateacc-argo.service 2>/dev/null || true
     mkdir -p "$ARGO_DIR"
-    printf 'ARGO_TOKEN="%s"\n' "$token" > "${ARGO_DIR}/token.env"
+    printf 'TUNNEL_TOKEN=%s\n' "$token" > "${ARGO_DIR}/token.env"
     chmod 600 "${ARGO_DIR}/token.env"
 
     cat > "$SERVICE_FILE" << EOF
@@ -147,7 +163,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 EnvironmentFile=${ARGO_DIR}/token.env
-ExecStart=${CF_BIN} tunnel --no-autoupdate run --token \${ARGO_TOKEN}
+ExecStart=${CF_BIN} tunnel --no-autoupdate run
 Restart=always
 RestartSec=3
 
@@ -174,12 +190,15 @@ show_status() {
         printf "  服务状态: ${YELLOW}未运行${R}\n"
     fi
     if [ -f "${ARGO_DIR}/meta.env" ]; then
-        # shellcheck disable=SC1090
-        source "${ARGO_DIR}/meta.env"
-        printf "  隧道模式: ${WHITE}%s${R}\n" "${ARGO_MODE:-unknown}"
-        printf "  本地目标: ${WHITE}%s://127.0.0.1:%s${R}\n" "${ARGO_SCHEME:-http}" "${ARGO_PORT:-unknown}"
-        local live_dom="${ARGO_DOMAIN:-}"
-        if [ "${ARGO_MODE:-}" = "quick" ] && [ -f "$LOG_FILE" ]; then
+        local argo_mode argo_port argo_scheme argo_domain
+        argo_mode=$(read_meta_val "ARGO_MODE")
+        argo_port=$(read_meta_val "ARGO_PORT")
+        argo_scheme=$(read_meta_val "ARGO_SCHEME")
+        argo_domain=$(read_meta_val "ARGO_DOMAIN")
+        printf "  隧道模式: ${WHITE}%s${R}\n" "${argo_mode:-unknown}"
+        printf "  本地目标: ${WHITE}%s://127.0.0.1:%s${R}\n" "${argo_scheme:-http}" "${argo_port:-unknown}"
+        local live_dom="${argo_domain:-}"
+        if [ "${argo_mode:-}" = "quick" ] && [ -f "$LOG_FILE" ]; then
             local latest
             latest=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOG_FILE" 2>/dev/null | tail -n 1 | sed 's|https://||' || true)
             [ -n "$latest" ] && live_dom="$latest"
@@ -192,6 +211,10 @@ show_status() {
 uninstall_argo() {
     require_root
     systemctl disable --now cateacc-argo.service 2>/dev/null || true
+    if systemctl is-active --quiet cateacc-argo.service 2>/dev/null; then
+        printf "  ${RED}[错误]${R} cateacc-argo.service 未能停止，已保留配置文件以便排查。\n" >&2
+        exit 1
+    fi
     rm -f "$SERVICE_FILE" "$LOG_FILE"
     rm -rf "$ARGO_DIR"
     systemctl daemon-reload 2>/dev/null || true
