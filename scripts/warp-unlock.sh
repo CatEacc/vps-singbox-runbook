@@ -19,6 +19,10 @@ WP_BIN="/usr/local/bin/wireproxy"
 WGCF_BIN="/usr/local/bin/wgcf"
 SERVICE_FILE="/etc/systemd/system/cateacc-warp.service"
 SOCKS_PORT="${WARP_PORT:-40000}"
+if [[ ! "$SOCKS_PORT" =~ ^[0-9]+$ ]] || [ "$SOCKS_PORT" -lt 1 ] || [ "$SOCKS_PORT" -gt 65535 ]; then
+    echo "[错误] WARP_PORT 端口非法: ${SOCKS_PORT}（仅支持 1-65535）" >&2
+    exit 1
+fi
 
 if [ -t 1 ]; then
     R=$'\033[0m'; WHITE=$'\033[1;37m'; DIM=$'\033[2;37m'
@@ -44,17 +48,19 @@ detect_arch() {
 }
 
 install_bins() {
-    local arch
+    local arch dl_dir
     arch=$(detect_arch)
-    mkdir -p /tmp/cateacc-warp-dl "$WARP_DIR"
+    dl_dir=$(mktemp -d /tmp/cateacc-warp.XXXXXX)
+    trap 'rm -rf "${dl_dir:-}"' RETURN
+    mkdir -p "$WARP_DIR"
 
     if [ ! -x "$WP_BIN" ]; then
         printf "  ${SKY}-> 正在下载官方 wireproxy (%s)...${R}\n" "$arch"
         local wp_tag
         wp_tag=$(curl -fsSm 10 https://api.github.com/repos/whyvl/wireproxy/releases/latest | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | cut -d'"' -f4 || echo "v1.0.9")
-        curl -fsSL -o /tmp/cateacc-warp-dl/wp.tar.gz "https://github.com/whyvl/wireproxy/releases/download/${wp_tag}/wireproxy_linux_${arch}.tar.gz"
-        tar -xzf /tmp/cateacc-warp-dl/wp.tar.gz -C /tmp/cateacc-warp-dl
-        install -m 755 /tmp/cateacc-warp-dl/wireproxy "${WP_BIN}.new" && mv -f "${WP_BIN}.new" "$WP_BIN"
+        curl -fsSL -o "${dl_dir}/wp.tar.gz" "https://github.com/whyvl/wireproxy/releases/download/${wp_tag}/wireproxy_linux_${arch}.tar.gz"
+        tar -xzf "${dl_dir}/wp.tar.gz" -C "$dl_dir"
+        install -m 755 "${dl_dir}/wireproxy" "${WP_BIN}.new" && mv -f "${WP_BIN}.new" "$WP_BIN"
     fi
 
     if [ ! -x "$WGCF_BIN" ]; then
@@ -65,8 +71,6 @@ install_bins() {
         curl -fsSL -o "${WGCF_BIN}.new" "https://github.com/ViRb3/wgcf/releases/download/${wgcf_tag}/wgcf_${wgcf_ver}_linux_${arch}"
         chmod 755 "${WGCF_BIN}.new" && mv -f "${WGCF_BIN}.new" "$WGCF_BIN"
     fi
-
-    rm -rf /tmp/cateacc-warp-dl
 }
 
 enable_warp() {
@@ -136,7 +140,8 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
-    systemctl enable --now cateacc-warp.service
+    systemctl enable cateacc-warp.service >/dev/null 2>&1 || true
+    systemctl restart cateacc-warp.service
     sleep 2
 
     show_status
@@ -146,7 +151,7 @@ EOF
   {
     "tag": "warp-out",
     "protocol": "socks",
-    "settings": { "servers": [{ "address": "127.0.0.1", "port": ${SOCKS_PORT} }] }
+    "settings": { "address": "127.0.0.1", "port": ${SOCKS_PORT} }
   }
 EOF
     printf "  ${CYAN}【sing-box 出站配置参考】${R}\n"
@@ -156,13 +161,19 @@ EOF
 }
 
 show_status() {
+    local actual_port="$SOCKS_PORT"
+    if [ -f "${WARP_DIR}/wireproxy.conf" ]; then
+        local parsed_p
+        parsed_p=$(awk -F: '/BindAddress/{gsub(/[^0-9]/, "", $NF); print $NF; exit}' "${WARP_DIR}/wireproxy.conf" 2>/dev/null || true)
+        [ -n "$parsed_p" ] && actual_port="$parsed_p"
+    fi
     echo ""
     printf "  ${CYAN}CatEacc${R} ${DIM}· Cloudflare WARP WireProxy SOCKS5 状态${R}\n"
     echo "=================================================================="
     if systemctl is-active --quiet cateacc-warp.service 2>/dev/null; then
-        printf "  服务状态 : ${GREEN}运行中 (127.0.0.1:%s)${R}\n" "$SOCKS_PORT"
+        printf "  服务状态 : ${GREEN}运行中 (127.0.0.1:%s)${R}\n" "$actual_port"
         local trace warp_st warp_ip
-        trace=$(curl -fsSm 8 -x "socks5h://127.0.0.1:${SOCKS_PORT}" https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null || true)
+        trace=$(curl -fsSm 8 -x "socks5h://127.0.0.1:${actual_port}" https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null || true)
         warp_st=$(printf '%s\n' "$trace" | awk -F= '$1=="warp"{print $2}')
         warp_ip=$(printf '%s\n' "$trace" | awk -F= '$1=="ip"{print $2}')
         if [ "$warp_st" = "on" ] || [ "$warp_st" = "plus" ]; then
@@ -179,6 +190,10 @@ show_status() {
 uninstall_warp() {
     require_root
     systemctl disable --now cateacc-warp.service 2>/dev/null || true
+    if systemctl is-active --quiet cateacc-warp.service 2>/dev/null; then
+        printf "  ${RED}[错误]${R} cateacc-warp.service 未能停止，已保留配置文件以便排查。\n" >&2
+        exit 1
+    fi
     rm -f "$SERVICE_FILE"
     rm -rf "$WARP_DIR"
     systemctl daemon-reload 2>/dev/null || true

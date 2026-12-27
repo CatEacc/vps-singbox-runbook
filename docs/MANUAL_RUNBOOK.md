@@ -26,7 +26,7 @@ sing-box 大版本迭代快，直接照搬 1.8 ~ 1.10 旧教程的 JSON 往往�
 ## 二、256M / 512M 小鸡与 LXC / NAT 容器调优避坑
 
 1. **按内存分档设置 TCP 缓冲，严防 OOM**：
-   - `<= 512MB` 小鸡切勿照搬大内存 64MB/128MB 缓冲模板，建议将 `rmem_max` / `wmem_max` 控制在 `4MB ~ 8MB`，开启 `BBR + fq` 拥塞控制，并关闭 `net.mptcp.enabled = 0`。
+   - `<= 700MB` 小鸡切勿照搬大内存 64MB/128MB 缓冲模板，脚本按内存分档自动将 `rmem_max` / `wmem_max` 控制在 `16MB`（极低配 256M/512M 如需更保守可手工调至 `4MB ~ 8MB`），开启 `BBR + fq` 拥塞控制，并关闭 `net.mptcp.enabled = 0`。
 2. **极小硬盘（2G/3G）防写满**：
    - 根分区剩余空间 `< 1500MB` 时跳过创建 1GB `/swapfile`，避免直接把磁盘打满导致 `apt` / `curl` 失败；同时将 `systemd-journald` 日志上限锁死在 `50M ~ 100M`。
 3. **LXC / 容器只读文件处理**：
@@ -40,14 +40,33 @@ sing-box 大版本迭代快，直接照搬 1.8 ~ 1.10 旧教程的 JSON 往往�
 
 无论中转机还是落地机，默认应从主机防火墙与代理路由两层拦截明文出站 `TCP 25`（保留 `465` / `587` / `993` 正常加密邮件）：
 
-1. **主机层（独立 `nftables` 表，不清空其他表）**：
-   ```nft
+1. **主机层（独立 `nftables` 表，不清空其他表，并配 systemd 开机持久化）**：
+   ```bash
+   mkdir -p /etc/nftables.d
+   cat << 'EOF' > /etc/nftables.d/smtp-guard.nft
+   table inet smtp_guard
+   delete table inet smtp_guard
    table inet smtp_guard {
        chain output {
            type filter hook output priority filter; policy accept;
            tcp dport 25 reject with tcp reset
        }
    }
+   EOF
+   cat << 'EOF' > /etc/systemd/system/smtp-guard.service
+   [Unit]
+   Description=Block Outbound Plaintext SMTP (TCP 25)
+   After=network-online.target
+   Wants=network-online.target
+   [Service]
+   Type=oneshot
+   RemainAfterExit=yes
+   ExecStart=/usr/sbin/nft -f /etc/nftables.d/smtp-guard.nft
+   ExecStop=/usr/sbin/nft delete table inet smtp_guard
+   [Install]
+   WantedBy=multi-user.target
+   EOF
+   systemctl daemon-reload && systemctl enable --now smtp-guard.service
    ```
 2. **sing-box 路由层**：
    在 `route.rules` 中置于出站规则之前：

@@ -5,10 +5,10 @@
 # 特性:
 #   - 配合 pure.sh [4] / singbox.sh [5] 生成的 /root/cateacc_sub.txt 自动提供 HTTPS 订阅链接
 #   - 使用官方 Caddy 自动申请并续期 Let's Encrypt 正规证书，随机 24 位安全路径防扫描
-#   - 默认监听 8443（可自定义端口），绝不抢占 443 REALITY 端口；支持一键无痕卸载
+#   - 默认监听 8448（可自定义端口），避开 443 REALITY 与 8443 自偷/Hy2 端口；支持一键无痕卸载
 # 用法:
 #   bash domain-sub.sh                  交互配置
-#   SUB_DOMAIN=sub.example.com SUB_PORT=8443 bash domain-sub.sh enable
+#   SUB_DOMAIN=sub.example.com SUB_PORT=8448 bash domain-sub.sh enable
 #   bash domain-sub.sh status           查看当前订阅链接与证书状态
 #   bash domain-sub.sh uninstall        一键卸载订阅托管服务
 # ==============================================================================
@@ -50,14 +50,14 @@ install_caddy() {
         *) printf "  ${RED}[错误]${R} 暂不支持架构: %s\n" "$(uname -m)" >&2; exit 1 ;;
     esac
     printf "  ${SKY}-> 正在下载官方 Caddy (%s)...${R}\n" "$arch"
-    local c_tag c_ver
+    local c_tag c_ver dl_dir
     c_tag=$(curl -fsSm 10 https://api.github.com/repos/caddyserver/caddy/releases/latest | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | cut -d'"' -f4 || echo "v2.9.1")
     c_ver="${c_tag#v}"
-    mkdir -p /tmp/cateacc-caddy-dl
-    curl -fsSL -o /tmp/cateacc-caddy-dl/caddy.tar.gz "https://github.com/caddyserver/caddy/releases/download/${c_tag}/caddy_${c_ver}_linux_${arch}.tar.gz"
-    tar -xzf /tmp/cateacc-caddy-dl/caddy.tar.gz -C /tmp/cateacc-caddy-dl
-    install -m 755 /tmp/cateacc-caddy-dl/caddy "${CADDY_BIN}.new" && mv -f "${CADDY_BIN}.new" "$CADDY_BIN"
-    rm -rf /tmp/cateacc-caddy-dl
+    dl_dir=$(mktemp -d /tmp/cateacc-caddy.XXXXXX)
+    trap 'rm -rf "${dl_dir:-}"' RETURN
+    curl -fsSL -o "${dl_dir}/caddy.tar.gz" "https://github.com/caddyserver/caddy/releases/download/${c_tag}/caddy_${c_ver}_linux_${arch}.tar.gz"
+    tar -xzf "${dl_dir}/caddy.tar.gz" -C "$dl_dir"
+    install -m 755 "${dl_dir}/caddy" "${CADDY_BIN}.new" && mv -f "${CADDY_BIN}.new" "$CADDY_BIN"
 }
 
 enable_sub() {
@@ -69,15 +69,23 @@ enable_sub() {
     fi
 
     local dom="${SUB_DOMAIN:-}"
-    local port="${SUB_PORT:-8443}"
+    local port="${SUB_PORT:-8448}"
     if [ -z "$dom" ] && [ -t 0 ]; then
         read -rp "  请输入已灰云 A/AAAA 解析到本机 IP 的订阅域名 (如 sub.example.com): " dom
-        read -rp "  请输入 HTTPS 订阅监听端口 (回车默认 8443，避开 443 REALITY): " port || port="8443"
+        read -rp "  请输入 HTTPS 订阅监听端口 (回车默认 8448，避开 443/8443): " port || port="8448"
     fi
     dom=$(printf '%s' "$dom" | sed -E 's#^https?://##; s#/.*$##' | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
-    port="${port:-8443}"
+    port="${port:-8448}"
+    if [[ ! "$port" =~ ^[0-9]+$ ]] || [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
+        printf "  ${RED}[错误]${R} 端口格式非法: %s（仅支持 1-65535）\n" "$port" >&2
+        exit 1
+    fi
     if [[ ! "$dom" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; then
         printf "  ${RED}[错误]${R} 域名格式非法: %s\n" "$dom" >&2
+        exit 1
+    fi
+    if command -v ss >/dev/null 2>&1 && ss -tulnp 2>/dev/null | grep -E ":${port}[[:space:]]" | grep -vq "caddy"; then
+        printf "  ${RED}[错误]${R} 端口 %s 已被其他进程占用，请改用其他端口（例如 SUB_PORT=2087）。\n" "$port" >&2
         exit 1
     fi
 
@@ -140,7 +148,8 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
-    systemctl enable --now cateacc-sub.service
+    systemctl enable cateacc-sub.service >/dev/null 2>&1 || true
+    systemctl restart cateacc-sub.service
     sleep 2
 
     show_status
@@ -172,7 +181,7 @@ show_status() {
     if [ -f "${SUB_DIR}/meta.env" ]; then
         # shellcheck disable=SC1090
         source "${SUB_DIR}/meta.env"
-        printf "  订阅地址 : ${CYAN}https://%s:%s/%s${R}\n" "${SUB_DOMAIN:-}" "${SUB_PORT:-8443}" "${SUB_TOKEN:-}"
+        printf "  订阅地址 : ${CYAN}https://%s:%s/%s${R}\n" "${SUB_DOMAIN:-}" "${SUB_PORT:-8448}" "${SUB_TOKEN:-}"
         printf "  安全提示 : ${DIM}随机 24 位路径 + 其余路径全返 404；首次签发 ACME 证书需保证 TCP 80 空闲且域名灰云解析到本机。${R}\n"
     fi
     echo "=================================================================="
@@ -181,6 +190,10 @@ show_status() {
 uninstall_sub() {
     require_root
     systemctl disable --now cateacc-sub.service 2>/dev/null || true
+    if systemctl is-active --quiet cateacc-sub.service 2>/dev/null; then
+        printf "  ${RED}[错误]${R} cateacc-sub.service 未能停止，已保留配置文件以便排查。\n" >&2
+        exit 1
+    fi
     rm -f "$SERVICE_FILE"
     rm -rf "$SUB_DIR" "$SUB_WEBROOT"
     systemctl daemon-reload 2>/dev/null || true
