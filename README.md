@@ -1,11 +1,12 @@
 # vps-singbox-runbook
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![English](https://img.shields.io/badge/Docs-English-blue)](docs/README_EN.md)
-[![Russian](https://img.shields.io/badge/Docs-%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-blue)](docs/README_RU.md)
-[![Website](https://img.shields.io/badge/Website-cateacc.github.io-blue)](https://cateacc.github.io/)
-[![Telegram Channel](https://img.shields.io/badge/Telegram-Channel-blue)](https://t.me/CatCryptoMaster)
-[![Telegram Group](https://img.shields.io/badge/Telegram-Group-blue)](https://t.me/loorigroup)
+[![Release](https://img.shields.io/github/v/release/CatEacc/vps-singbox-runbook?style=flat-square&label=Release&color=18181b)](https://github.com/CatEacc/vps-singbox-runbook/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/CatEacc/vps-singbox-runbook/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/CatEacc/vps-singbox-runbook/actions)
+[![License](https://img.shields.io/github/license/CatEacc/vps-singbox-runbook?style=flat-square&color=555)](LICENSE)
+[![Portal](https://img.shields.io/badge/Portal-cateacc.github.io-18181b?style=flat-square)](https://cateacc.github.io/)
+[![Telegram](https://img.shields.io/badge/Telegram-Channel-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/CatCryptoMaster)
+[![English](https://img.shields.io/badge/Docs-EN-2563eb?style=flat-square)](docs/README_EN.md)
+[![Russian](https://img.shields.io/badge/Docs-RU-2563eb?style=flat-square)](docs/README_RU.md)
 
 256M 小鸡也能稳跑的 **sing-box v1.14+** 一键搭建脚本，无面板单文件仅占 **~20MB 内存**，买完海外 VPS 粘进终端跑完就能直接拿到独享节点。
 
