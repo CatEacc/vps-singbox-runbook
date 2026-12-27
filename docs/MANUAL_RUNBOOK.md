@@ -1,4 +1,4 @@
-# sing-box v1.14+ 生产级手动运维与避坑手册（256M 小鸡 / NAT / 多协议共存）
+# sing-box v1.14+ 手动运维与避坑手册（256M 小鸡 / NAT / 多协议共存）
 
 > 本文档为 [`CatEacc/vps-singbox-runbook`](https://github.com/CatEacc/vps-singbox-runbook) 的脱敏实战运维手册，适合希望理解底层配置、排查异常或在 256M/512M 低配 LXC/NAT 容器中手工维护 sing-box 的用户。
 > 新手一键部署请直接运行 `singbox.sh` 或阅读 [docs/BEGINNER_GUIDE.md](BEGINNER_GUIDE.md)。

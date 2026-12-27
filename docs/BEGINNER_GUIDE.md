@@ -2,7 +2,7 @@
 
 > **适合人群**：刚买完 VPS（尤其是 **256MB/512MB 小内存机、LXC 容器或 IPv4 NAT 共享小鸡**）、完全不懂 Linux / 网络协议的新手，想用最省内存（实测仅占 ~29.8MB）的方式 5 分钟搭好稳定节点。  
 > **配套脚本**：[`CatEacc/vps-singbox-runbook`](https://github.com/CatEacc/vps-singbox-runbook)（单二进制无面板、`sing-box v1.14+` 零弃用语法、自动集成 BBR + fq 加速、按内存分档防 OOM 缓冲、主机 `nftables` + 代理路由双层封禁出站 `TCP 25`、9 大地区非 CF SNI 自动测速，**不需要再去网上找任何其他 BBR 脚本叠加**）。  
-> **需要网页后台面板？** 本仓库主打无面板极致省内存（天生不装 3x-ui）；如果你想要 3x-ui 可视化网页管理后台，请直接看 [`CatEacc/vps-xray-runbook/BEGINNER_GUIDE.md`](https://github.com/CatEacc/vps-xray-runbook/blob/main/BEGINNER_GUIDE.md)。
+> **需要网页后台面板？** 本仓库主打无面板省内存（不装 3x-ui）；如果你想要 3x-ui 可视化网页管理后台，请直接看 [`CatEacc/vps-xray-runbook/BEGINNER_GUIDE.md`](https://github.com/CatEacc/vps-xray-runbook/blob/main/BEGINNER_GUIDE.md)。
 
 ---
 
@@ -43,7 +43,7 @@ ssh -p 10022 root@你的公网IP
 > 3. 如果报 **`Connection timed out`**（超时连不上）：
 >    - 先把电脑断开 Wi-Fi，改连 **手机 4G/5G 热点** 换个公网 IP 再试（排查是不是刚才密码输错触发了防爆破，或本地宽带连机房抽风）；
 >    - 去 [ping.pe](https://ping.pe) 测一下 `你的IP:SSH端口`，如果**海外全绿、国内全红**说明 IP 被墙了，本地开一下代理再连；
->    - **终极兜底**：直接登录主机商控制面板，点 **「VNC / HTML5 Console」** 网页控制台直连服务器，那个不走 SSH 端口肯定能进。
+>    - **备用方案**：直接登录主机商控制面板，点 **「VNC / HTML5 Console」** 网页控制台直连服务器，不走 SSH 端口一般都能进。
 
 ---
 
@@ -57,7 +57,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 
 > **重要选型提醒（先看自己的 VPS 线路再选方案）**：
 > - **有中国大陆回国优化线路的机子**（如 CN2 GIA / 9929 / CMIN2 / 精品日新）：直接选模式 **`[1]` VLESS + REALITY + Vision**，直连延迟最低、跑满带宽、全客户端通吃。
-> - **普通廉价机房（如没有回国优化的美西/欧洲普通线路）**：晚高峰直连 REALITY 容易丢包卡顿，**这是机房本身回国线路问题，不是脚本或协议问题**——这类机器建议直接选模式 **`[2]` Cloudflare CDN 优选** 或模式 **`[3]` Hysteria 2**。
+> - **普通廉价机房（如没有回国优化的美西/欧洲普通线路）**：晚高峰直连 REALITY 容易丢包卡顿，属于机房回国线路本身的问题，建议直接选模式 **`[2]` Cloudflare CDN 优选** 或模式 **`[3]` Hysteria 2**。
 
 ![sing-box v1.2.1 一键脚本在 256MB LXC 实机输出](docs/images/sb_01_menu.png)
 
@@ -158,7 +158,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 | :--- | :--- | :--- |
 | **SSH 连不上，报 `Connection timed out` 或 `Connection closed`** | NAT 机忘加 `-p 公网端口` / 密码输错太多次触发 `fail2ban` 封了自己 IP / IP 被墙 | 核对 NAT 公网 SSH 端口；关掉电脑梯子或切**手机 4G/5G 热点**试连，连上（或进后台 VNC）后跑 `fail2ban-client unban --all` 解封 |
 | **NAT 机搭完节点，客户端一直超时连不上** | 导入链接后忘了把内网端口改成公网映射端口 | 在客户端编辑节点，把端口从脚本里的内网端口（如 `80`）改成商家面板里的公网端口（如 `30080`） |
-| **直连 VLESS REALITY 晚高峰很卡、丢包严重** | 廉价普通机房没有回国优化线路，属线路问题而非脚本问题 | 改用模式 **`[2]` Cloudflare CDN 优选** 或模式 **`[3]` Hysteria 2** |
+| **直连 VLESS REALITY 晚高峰很卡、丢包严重** | 廉价普通机房没有回国优化线路 | 改用模式 **`[2]` Cloudflare CDN 优选** 或模式 **`[3]` Hysteria 2** |
 | **节点测速有延迟（Ping 通），但所有网页都打不开** | 小火箭版本太老 / 全局路由选错 / CF 端口或 SSL 模式不对 / 换优选时误改了 SNI | 升级客户端到最新版；小火箭全局路由选「配置」；CF 确认 SSL 为 `Full` 且 SNI/Host 仍为自己域名 |
 | **Clash / Mihomo 导入 REALITY 节点超时** | 旧版 Mihomo 内核不支持新版后量子握手或配置格式旧 | 升级 Mihomo 内核到最新版，直接复制脚本模式 `[5]` 导出的单行 YAML 节点 |
 | **手机流量（4G/5G）能用，家里移动宽带打不开网页** | 移动宽带 IPv6 丢包或 DNS 污染 | 先切客户端「全局模式」验证，并在代理软件设置里**关闭 IPv6** |
