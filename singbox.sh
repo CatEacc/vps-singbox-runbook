@@ -2252,7 +2252,8 @@ for r in cfg.get('route', {}).get('rules', []):
                     relay_rules.append(_ru)
                 reused_direct_split = True
                 continue
-            kept = [t for t in inb_list if (reused_inb is not None or t != inb_tag) and t in active_inb_tags]
+            _is_own_relay = (r.get('outbound') == f"out-res-{inb_tag}")
+            kept = [t for t in inb_list if (reused_inb is not None or t != inb_tag or (not relay_tag and not _is_own_relay)) and t in active_inb_tags]
             if kept:
                 _rk = {"inbound": kept, "action": "route", "outbound": r['outbound']}
                 preserved_rules.append(_rk)
@@ -2266,7 +2267,9 @@ if relay_tag:
         relay_rules.insert(0, _new_r)
     else:
         _new_r = {"inbound": [inb_tag], "action": "route", "outbound": relay_tag}
-        preserved_rules.append(_new_r)
+        _specific_keys = {'inbound', 'auth_user', 'domain', 'domain_suffix', 'domain_keyword', 'domain_regex', 'ip_cidr', 'rule_set', 'port', 'port_range'}
+        _ins_idx = next((idx for idx, rr in enumerate(preserved_rules) if rr.get('action') == 'route' and not (_specific_keys & set(rr.keys()))), len(preserved_rules))
+        preserved_rules.insert(_ins_idx, _new_r)
         relay_rules.append(_new_r)
 
 relayed_inb_set = {t for rr in relay_rules if not rr.get('auth_user') for t in rr.get('inbound', [])}
