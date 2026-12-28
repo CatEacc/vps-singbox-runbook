@@ -151,7 +151,7 @@ start_fixed_tunnel() {
 
     systemctl stop cateacc-argo.service 2>/dev/null || true
     mkdir -p "$ARGO_DIR"
-    printf 'TUNNEL_TOKEN=%s\n' "$token" > "${ARGO_DIR}/token.env"
+    (umask 077; printf 'TUNNEL_TOKEN=%s\n' "$token" > "${ARGO_DIR}/token.env")
     chmod 600 "${ARGO_DIR}/token.env"
 
     cat > "$SERVICE_FILE" << EOF
@@ -262,7 +262,7 @@ main() {
     printf "  ${GREEN}[4]${R} ${WHITE}一键卸载 Argo 隧道服务${R}\n"
     echo ""
     local pick="" p="" sch=""
-    read -rp "  请选择操作 [1-4] (回车默认 1): " pick || pick="1"
+    read -rp "  请选择操作 [1-4] (回车默认 1): " pick || { echo "[错误] 未检测到交互输入 (EOF)，已退出。" >&2; exit 1; }
     pick="${pick:-1}"
     case "$pick" in
         1)

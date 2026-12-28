@@ -1616,6 +1616,7 @@ else
     RMEM_MAX=67108864; TCP_MAX=33554432; DEF_BUF=1048576; CONN_MAX=131072
 fi
 
+mkdir -p /etc/sysctl.d /etc/security/limits.d
 cat << EOF > /etc/sysctl.d/99-zzz-proxy-tuning.conf
 net.core.default_qdisc = fq
 net.ipv4.tcp_congestion_control = bbr
