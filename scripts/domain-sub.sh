@@ -223,7 +223,7 @@ main() {
     printf "  ${GREEN}[4]${R} ${WHITE}一键卸载并清理${R}\n"
     echo ""
     local pick=""
-    read -rp "  请选择操作 [1-4] (回车默认 1): " pick || pick="1"
+    read -rp "  请选择操作 [1-4] (回车默认 1): " pick || { echo "[错误] 未检测到交互输入 (EOF)，已退出。" >&2; exit 1; }
     case "${pick:-1}" in
         1) enable_sub ;;
         2) sync_sub ;;
