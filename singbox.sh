@@ -160,13 +160,19 @@ clean_domain() {
 }
 
 safe_sed_i() {
-    local expr="$1" f="$2" tmp
+    local expr="$1" f="$2" dir tmp
     [ -f "$f" ] || return 0
-    tmp=$(mktemp) || return 0
-    if sed "$expr" "$f" > "$tmp" 2>/dev/null; then
-        cat "$tmp" > "$f" 2>/dev/null || true
+    dir=$(dirname "$f")
+    tmp=$(mktemp "${dir}/.sed.XXXXXX" 2>/dev/null) || return 1
+    if ! sed "$expr" "$f" > "$tmp" 2>/dev/null; then
+        rm -f "$tmp"
+        return 1
     fi
-    rm -f "$tmp"
+    chmod --reference="$f" "$tmp" 2>/dev/null || true
+    if ! mv -f "$tmp" "$f" 2>/dev/null; then
+        rm -f "$tmp"
+        return 1
+    fi
 }
 
 MODE="${1:-${MODE:-}}"
@@ -965,11 +971,14 @@ case "$MODE" in
             6)
                 read -rp "$(printf "  ${YELLOW}-> 请输入自定义 CF 优选域名或 IP: ${R}")" CF_OPT_IN || CF_OPT_IN=""
                 CF_OPT_IN=$(printf "%s" "$CF_OPT_IN" | sed -E 's#^https?://##; s#/.*$##' | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
-                if [[ "$CF_OPT_IN" == *:* && "$CF_OPT_IN" != \[* ]]; then
-                    CF_OPT_IN="[${CF_OPT_IN}]"
-                fi
-                if [[ "$CF_OPT_IN" =~ ^[a-z0-9.\[\]:-]+$ ]] && [ -n "$CF_OPT_IN" ]; then
-                    CF_OPT_HOST="$CF_OPT_IN"
+                _cf_raw="${CF_OPT_IN#[}"
+                _cf_raw="${_cf_raw%]}"
+                if [ -n "$_cf_raw" ] && [[ "$_cf_raw" =~ ^[a-z0-9.:-]+$ ]]; then
+                    if [[ "$_cf_raw" == *:* ]]; then
+                        CF_OPT_HOST="[${_cf_raw}]"
+                    else
+                        CF_OPT_HOST="$_cf_raw"
+                    fi
                 else
                     printf "  ${ORANGE}-> [提示] 输入格式无效，已回退默认优选入口 www.visa.com.hk${R}\n"
                     CF_OPT_HOST="www.visa.com.hk"
@@ -2207,8 +2216,20 @@ for r in cfg.get('route', {}).get('rules', []):
         if r.get('auth_user'):
             relay_rules.append(r)
             continue
+        is_managed_port_rule = set(r.keys()) <= {'inbound', 'action', 'outbound'}
         inb_val = r.get('inbound')
         inb_list = [inb_val] if isinstance(inb_val, str) else (inb_val if isinstance(inb_val, list) else None)
+        if not is_managed_port_rule:
+            # 保留带 domain_suffix / ip_cidr 等手工条件的对象，仅剔除失效入站标签
+            if inb_list is not None:
+                kept = [t for t in inb_list if t not in removed_tags and t in active_inb_tags]
+                if kept:
+                    r_copy = dict(r)
+                    r_copy['inbound'] = kept if isinstance(inb_val, list) else kept[0]
+                    custom_rules.append(r_copy)
+            else:
+                custom_rules.append(r)
+            continue
         if inb_list:
             # 若在已绑整端口落地的端口上追加直连客户，自动将原整端口规则下沉为老客户 auth_user 规则，防止新直连客户被静默劫持进老落地
             if reused_inb is not None and (not relay_tag) and inb_tag in inb_list:
@@ -2281,17 +2302,27 @@ tmp_cfg = cfg_path + '.new'
 with open(tmp_cfg, 'w', encoding='utf-8') as f:
     json.dump(cfg, f, indent=2)
 os.chmod(tmp_cfg, 0o600)
-import sys, glob, time
+import sys, glob, time, shutil, re
 subprocess.check_call(['/usr/local/bin/sing-box', 'check', '-c', tmp_cfg], stdout=sys.stderr)
+bak_path = ""
 if os.path.exists(cfg_path):
-    os.replace(cfg_path, f"{cfg_path}.bak.{int(time.time())}")
-    baks = sorted(glob.glob(f"{cfg_path}.bak.*"), reverse=True)
-    for old_bak in baks[5:]:
+    bak_path = f"{cfg_path}.bak.{int(time.time())}"
+    if os.path.exists(bak_path):
+        bak_path = f"{bak_path}.{os.getpid()}"
+    shutil.copy2(cfg_path, bak_path)
+    os.chmod(bak_path, 0o600)
+os.replace(tmp_cfg, cfg_path)
+if bak_path:
+    print(f"BACKUP_PATH={bak_path}")
+    baks = sorted(
+        [p for p in glob.glob(f"{cfg_path}.bak.*") if re.search(r"\.bak\.[0-9]+(\.[0-9]+)?$", p) and p != bak_path],
+        reverse=True,
+    )
+    for old_bak in baks[4:]:
         try:
             os.remove(old_bak)
         except OSError:
             pass
-os.replace(tmp_cfg, cfg_path)
 tmp_meta = meta_path + '.new'
 with open(tmp_meta, 'w', encoding='utf-8') as mf:
     json.dump(meta, mf, indent=2, ensure_ascii=False)
@@ -2349,8 +2380,8 @@ sleep 1
 if ! systemctl is-active --quiet sing-box; then
     echo "[错误] sing-box 重启后未能保持运行，正在输出日志并自动回滚旧配置..." >&2
     journalctl -u sing-box -n 20 --no-pager >&2 || true
-    # shellcheck disable=SC2012
-    LATEST_BAK=$(ls -1 /etc/sing-box/config.json.bak.* 2>/dev/null | sort -r | head -n 1 || true)
+    THIS_BAK=$(grep '^BACKUP_PATH=' "$SB_RESULT_FILE" 2>/dev/null | head -n 1 | cut -d= -f2- || true)
+    LATEST_BAK="${THIS_BAK:-$(find /etc/sing-box -maxdepth 1 -type f -regextype posix-extended -regex '.*/config\.json\.bak\.[0-9]+(\.[0-9]+)?$' 2>/dev/null | sort -r | head -n 1 || true)}"
     if [ -n "$LATEST_BAK" ] && [ -f "$LATEST_BAK" ]; then
         cp -f "$LATEST_BAK" /etc/sing-box/config.json
         systemctl restart sing-box 2>/dev/null || true
