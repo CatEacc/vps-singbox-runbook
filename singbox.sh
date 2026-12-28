@@ -1755,7 +1755,8 @@ if [ "$MODE" = "1" ] && [ "$REALITY_SELF_STEAL" = "1" ]; then
     setup_reality_self_steal_caddy "$REALITY_SNI"
 fi
 
-# 家宽白名单前置校验与加载（在写入 config.json 之前完成，失败即安全中止，零脏配置）
+# 先检查路由归属，再执行原有 SS 白名单配置，避免拒绝中转时改动访问控制。
+configure_ss_whitelist() {
 if [ "$MODE" = "1" ] && [ "$SUBMODE" = "2" ] && [ -n "$RES_WHITELIST_IP" ]; then
     if get_ssh_ports | grep -qx "$LISTEN_PORT"; then
         echo "  [错误] 家宽监听端口 ${LISTEN_PORT} 与当前 SSH 管理端口冲突，已中止加载白名单以防 SSH 失联！请更换端口。" >&2
@@ -1842,6 +1843,7 @@ elif [ "$MODE" = "1" ] && [ "$SUBMODE" = "2" ]; then
     rm -f "/etc/nftables.d/sb-res-guard-${LISTEN_PORT}.nft" "/etc/systemd/system/sb-res-guard-${LISTEN_PORT}.service"
     systemctl daemon-reload >/dev/null 2>&1 || true
 fi
+}
 
 # 方案 3 前置冲突检查：UDP 20000:50000 跳跃范围全局唯一，防止多个不同端口的 Hy2 入站争抢同一 NAT 范围
 if [ "$MODE" = "3" ]; then
@@ -1857,7 +1859,8 @@ fi
 
 echo "[4/4] 生成 sing-box v${SB_VERSION} 零弃用配置并启动服务..."
 install -m 600 /dev/null "$SB_RESULT_FILE"
-MODE="$MODE" SUBMODE="$SUBMODE" LISTEN_PORT="$LISTEN_PORT" REALITY_SNI="$REALITY_SNI" REALITY_SELF_STEAL="$REALITY_SELF_STEAL" HY2_SNI="${HY2_SNI:-addons.mozilla.org}" \
+generate_sb_config() {
+SB_ROUTE_PREFLIGHT="$1" MODE="$MODE" SUBMODE="$SUBMODE" LISTEN_PORT="$LISTEN_PORT" REALITY_SNI="$REALITY_SNI" REALITY_SELF_STEAL="$REALITY_SELF_STEAL" HY2_SNI="${HY2_SNI:-addons.mozilla.org}" \
 CF_DOMAIN="$CF_DOMAIN" HY2_BRUTAL="$HY2_BRUTAL" HY2_OBFS="${HY2_OBFS:-n}" SERVER_IP="$SERVER_IP" \
 ENABLE_RELAY="$ENABLE_RELAY" RES_PROTO="${RES_PROTO:-ss}" RES_IP="$RES_IP" RES_PORT="$RES_PORT" RES_USER="${RES_USER:-}" RES_SS_PASS="$RES_SS_PASS" \
 NODE_PREFIX="${NODE_PREFIX:-}" CLIENT_COUNT="${CLIENT_COUNT:-1}" CLIENT_REMARKS="${CLIENT_REMARKS:-}" \
@@ -1962,12 +1965,15 @@ if existing_same and reused_inb is None:
         sys.exit(1)
 
 if reused_inb is None:
-    removed_tags = {i.get('tag') for i in existing_same if i.get('tag')}
     inbounds = [i for i in cfg.get('inbounds', []) if i.get('tag') != inb_tag and not is_same_socket(i, port, proto_key)]
 else:
-    removed_tags = set()
     inb_tag = reused_inb['tag']
     inbounds = list(cfg.get('inbounds', []))
+
+# SS 重建仍使用原入站标签。先确定最终标签，再判断规则和出站的归属。
+existing_ss = existing_same[0] if proto_key == 'ss' and existing_same else None
+if existing_ss and existing_ss.get('tag'):
+    inb_tag = existing_ss['tag']
 
 relay_valid = enable_relay and res_ip and res_port and (res_proto in ('socks', 'http') or res_ss_pass)
 relay_per_user = False
@@ -1977,32 +1983,68 @@ if relay_valid and reused_inb is not None:
 else:
     relay_tag = f"out-res-{inb_tag}"
 
-stale_out_tags = {'direct'} | ({relay_tag} | {f"out-res-{t}" for t in removed_tags} if reused_inb is None else set())
-outbounds = [o for o in cfg.get('outbounds', []) if o.get('tag') not in stale_out_tags]
+def is_route(rule):
+    # sing-box 的路由动作可以省略 action。
+    return rule.get('action', 'route') == 'route' and bool(rule.get('outbound'))
+
+def as_list(value):
+    return value if isinstance(value, list) else ([] if value is None else [value])
+
+def is_port_rule(rule):
+    return (is_route(rule) and bool(rule.get('inbound'))
+            and rule.get('type', 'default') == 'default' and not rule.get('invert')
+            and set(rule) <= {'type', 'invert', 'inbound', 'action', 'outbound'})
+
+old_rules = cfg.get('route', {}).get('rules', [])
+old_outbounds = cfg.get('outbounds', [])
+# 只接管有本脚本记录、且路由与出站均未被用户修改的 SS 模板。
+# 老配置缺少归属记录时保留原件。摘要不保存第二份明文凭据。
+def relay_stamp(rule, outbound):
+    data = json.dumps([rule, outbound], sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(data.encode('utf-8')).hexdigest()
+
+own_tag = 'out-res-' + inb_tag
+previous = next((ob for ob in old_outbounds if ob.get('tag') == own_tag), None)
+template = {'inbound': [inb_tag], 'action': 'route', 'outbound': own_tag}
+replace_own = bool(existing_ss and previous and old_rules.count(template) == 1
+                   and meta.get(inb_tag, {}).get('ss_relay_stamp') == relay_stamp(template, previous))
+requested_ob = None
+if relay_valid:
+    requested_ob = {"tag": relay_tag, "server": res_ip, "server_port": int(res_port)}
+    if res_proto in ("socks", "http"):
+        requested_ob["type"] = res_proto
+        if res_proto == "socks":
+            requested_ob["version"] = "5"
+        if res_user:
+            requested_ob.update(username=res_user, password=res_ss_pass)
+    else:
+        requested_ob.update(type="shadowsocks", method="2022-blake3-aes-256-gcm", password=res_ss_pass)
+
+if relay_valid and not relay_per_user:
+    unchanged = (existing_ss and previous == requested_ob and old_rules.count(template) == 1)
+    if previous and not (replace_own or unchanged):
+        raise SystemExit('[错误] 目标出站标签已被现有配置占用，未覆盖手工出站。')
+    if existing_ss and any(is_port_rule(r) and inb_tag in as_list(r['inbound'])
+                           and not ((replace_own or unchanged) and r == template) for r in old_rules):
+        raise SystemExit('[错误] SS 入站已有手工整端口路由，不能同时指定新中转。原配置未改动。')
+    if unchanged and not replace_own:
+        # 旧版本同值模板直接复用，不把没有记录的对象标为受管。
+        requested_ob = None
+
+stale_out_tags = {'direct'}
+if replace_own:
+    if any(r != template and r.get('outbound') == own_tag for r in old_rules):
+        raise SystemExit('[错误] 旧 SS 出站还被其他规则引用，已保留原配置。')
+    stale_out_tags.add(own_tag)
+    meta[inb_tag].pop('ss_relay_stamp', None)
+if os.environ.get('SB_ROUTE_PREFLIGHT') == '1':
+    sys.exit(0)
+
+outbounds = [o for o in old_outbounds if o.get('tag') not in stale_out_tags]
 outbounds.insert(0, {"type": "direct", "tag": "direct"})
 
-if relay_valid:
-    if res_proto == 'socks':
-        ob = {"type": "socks", "tag": relay_tag, "server": res_ip, "server_port": int(res_port), "version": "5"}
-        if res_user:
-            ob["username"] = res_user
-            ob["password"] = res_ss_pass
-        outbounds.append(ob)
-    elif res_proto == 'http':
-        ob = {"type": "http", "tag": relay_tag, "server": res_ip, "server_port": int(res_port)}
-        if res_user:
-            ob["username"] = res_user
-            ob["password"] = res_ss_pass
-        outbounds.append(ob)
-    else:
-        outbounds.append({
-            "type": "shadowsocks",
-            "tag": relay_tag,
-            "server": res_ip,
-            "server_port": int(res_port),
-            "method": "2022-blake3-aes-256-gcm",
-            "password": res_ss_pass
-        })
+if requested_ob is not None:
+    outbounds.append(requested_ob)
 else:
     relay_tag = None
 
@@ -2011,9 +2053,6 @@ share_items = []
 uri_ip = f"[{server_ip}]" if ":" in server_ip and not server_ip.startswith("[") else server_ip
 
 if mode == '1' and submode == '2':
-    existing_ss = existing_same[0] if (existing_same and existing_same[0].get('type') == 'shadowsocks') else None
-    if existing_ss and existing_ss.get('tag'):
-        inb_tag = existing_ss['tag']
     ss_pass = existing_ss.get('password', '') if existing_ss else ''
     if not ss_pass:
         ss_pass = base64.b64encode(os.urandom(32)).decode()
@@ -2202,10 +2241,48 @@ if len(share_items) == 1:
     print(f"SHARE_LINK={share_items[0][1]}")
 
 relay_rules = []
-custom_rules = []
 reused_direct_split = False
 active_inb_tags = {i.get('tag') for i in inbounds if i.get('tag')}
 active_out_tags = {o.get('tag') for o in outbounds if o.get('tag')}
+
+# 只把覆盖全部网络的默认路由视为兜底。未知匹配条件保留原优先级。
+_ALL_NETS = {'tcp', 'udp'}
+def covered_networks(rule):
+    if rule.get('invert'):
+        return set()
+    keys = set(rule) - {'type', 'action', 'outbound', 'invert'}
+    if rule.get('type') == 'logical':
+        parts = rule.get('rules', [])
+        if not parts or keys - {'mode', 'rules'}:
+            return set()
+        groups = [covered_networks(item) for item in parts]
+        if rule.get('mode') == 'or':
+            return set.union(*groups)
+        if rule.get('mode') == 'and':
+            return set.intersection(*groups)
+        return set()
+    if rule.get('type', 'default') != 'default' or keys - {'network', 'ip_cidr'}:
+        return set()
+    cidrs = as_list(rule.get('ip_cidr'))
+    if cidrs and not {'0.0.0.0/0', '::/0'}.issubset(cidrs):
+        return set()
+    return set(as_list(rule.get('network'))) or _ALL_NETS
+
+def insertion_index(sequence):
+    # 全局兜底也可能写成两条分别匹配 TCP 与 UDP 的规则。
+    partial = {}
+    for idx, rule in enumerate(sequence):
+        if not is_route(rule):
+            continue
+        networks = covered_networks(rule)
+        if networks == _ALL_NETS:
+            return idx
+        for net in networks & _ALL_NETS:
+            partial.setdefault(net, idx)
+        if _ALL_NETS.issubset(partial):
+            return min(partial.values())
+    return len(sequence)
+
 managed_rules = (
     {"action": "sniff"},
     {"protocol": "bittorrent", "action": "reject"},
@@ -2216,49 +2293,36 @@ managed_rules = (
     {"action": "resolve", "strategy": "ipv4_only"},
 )
 preserved_rules = []
-for r in cfg.get('route', {}).get('rules', []):
-    if r in managed_rules:
+for r in old_rules:
+    if r in managed_rules or (replace_own and r == template):
         continue
-    if r.get('action') == 'route' and r.get('outbound') in active_out_tags and str(r.get('outbound', '')).startswith('out-res-'):
-        if r.get('auth_user'):
-            preserved_rules.append(r)
-            relay_rules.append(r)
-            continue
-        is_managed_port_rule = set(r.keys()) <= {'inbound', 'action', 'outbound'}
-        inb_val = r.get('inbound')
-        inb_list = [inb_val] if isinstance(inb_val, str) else (inb_val if isinstance(inb_val, list) else None)
-        if not is_managed_port_rule:
-            # 保留带 domain_suffix / ip_cidr 等手工条件的对象，仅剔除最终配置中已不存在的失效入站标签
-            if inb_list is not None:
-                kept = [t for t in inb_list if t in active_inb_tags]
-                if kept:
-                    r_copy = dict(r)
-                    r_copy['inbound'] = kept if isinstance(inb_val, list) else kept[0]
-                    preserved_rules.append(r_copy)
-            else:
-                preserved_rules.append(r)
-            continue
-        if inb_list:
-            # 若在已绑整端口落地的端口上追加直连客户，自动将原整端口规则下沉为老客户 auth_user 规则，防止新直连客户被静默劫持进老落地
-            if reused_inb is not None and (not relay_tag) and inb_tag in inb_list:
-                others = [t for t in inb_list if t != inb_tag and t in active_inb_tags]
-                if others:
-                    _ro = {"inbound": others, "action": "route", "outbound": r['outbound']}
-                    preserved_rules.append(_ro)
-                    relay_rules.append(_ro)
-                if locals().get('pre_existing_users'):
-                    _ru = {"inbound": [inb_tag], "auth_user": locals()['pre_existing_users'], "action": "route", "outbound": r['outbound']}
-                    preserved_rules.append(_ru)
-                    relay_rules.append(_ru)
-                reused_direct_split = True
-                continue
-            _is_own_relay = (r.get('outbound') == f"out-res-{inb_tag}")
-            kept = [t for t in inb_list if (reused_inb is not None or t != inb_tag or (not relay_tag and not _is_own_relay)) and t in active_inb_tags]
-            if kept:
-                _rk = {"inbound": kept, "action": "route", "outbound": r['outbound']}
-                preserved_rules.append(_rk)
-                relay_rules.append(_rk)
+    if not (is_route(r) and r['outbound'] in active_out_tags
+            and str(r['outbound']).startswith('out-res-')):
+        preserved_rules.append(r)
         continue
+
+    # 整端口模板之外的规则（含隐式 route）保留所有字段及顺序。
+    original = as_list(r.get('inbound'))
+    kept = [tag for tag in original if tag in active_inb_tags]
+    if original and not kept:
+        continue
+    if kept != original:
+        r = dict(r, inbound=kept)
+    if is_port_rule(r):
+        if reused_inb is not None and not relay_tag and inb_tag in kept:
+            # 原整端口中转下沉给旧客户，其他入口维持原相对顺序。
+            others = [tag for tag in kept if tag != inb_tag]
+            if others:
+                preserved_rules.append(dict(r, inbound=others))
+                relay_rules.append(preserved_rules[-1])
+            if pre_existing_users:
+                preserved_rules.append(dict(r, inbound=[inb_tag], auth_user=pre_existing_users))
+                relay_rules.append(preserved_rules[-1])
+            reused_direct_split = True
+            continue
+        relay_rules.append(r)
+    elif r.get('auth_user'):
+        relay_rules.append(r)
     preserved_rules.append(r)
 if relay_tag:
     if relay_per_user and new_user_names:
@@ -2267,12 +2331,13 @@ if relay_tag:
         relay_rules.insert(0, _new_r)
     else:
         _new_r = {"inbound": [inb_tag], "action": "route", "outbound": relay_tag}
-        _specific_keys = {'inbound', 'auth_user', 'domain', 'domain_suffix', 'domain_keyword', 'domain_regex', 'ip_cidr', 'rule_set', 'port', 'port_range'}
-        _ins_idx = next((idx for idx, rr in enumerate(preserved_rules) if rr.get('action') == 'route' and not (_specific_keys & set(rr.keys()))), len(preserved_rules))
+        _ins_idx = insertion_index(preserved_rules)
+        if proto_key == 'ss':
+            meta.setdefault(inb_tag, {})['ss_relay_stamp'] = relay_stamp(_new_r, requested_ob)
         preserved_rules.insert(_ins_idx, _new_r)
         relay_rules.append(_new_r)
 
-relayed_inb_set = {t for rr in relay_rules if not rr.get('auth_user') for t in rr.get('inbound', [])}
+relayed_inb_set = {t for rr in relay_rules if not rr.get('auth_user') for t in as_list(rr.get('inbound'))}
 has_direct_inb = bool(active_inb_tags - relayed_inb_set) or reused_direct_split
 
 rules = [
@@ -2300,9 +2365,6 @@ if has_direct_inb or not relay_rules:
     rules.append({"action": "resolve", "strategy": "ipv4_only"})
     rules.append({"ip_is_private": True, "action": "reject"})
     rules.append({"rule_set": "geoip-cn", "action": "reject"})
-
-used_outs = {r.get('outbound') for r in rules if r.get('action') == 'route'} | {'direct'}
-outbounds = [o for o in outbounds if not o.get('tag', '').startswith('out-res') or o.get('tag') in used_outs]
 
 cfg['inbounds'] = inbounds
 cfg['outbounds'] = outbounds
@@ -2348,6 +2410,12 @@ with open(tmp_meta, 'w', encoding='utf-8') as mf:
 os.chmod(tmp_meta, 0o600)
 os.replace(tmp_meta, meta_path)
 PYEOF
+}
+if [ "$MODE" = "1" ] && [ "$SUBMODE" = "2" ]; then
+    generate_sb_config 1
+    configure_ss_whitelist
+fi
+generate_sb_config 0
 chmod 700 /etc/sing-box && chmod 600 /etc/sing-box/config.json
 
 # 方案 3 端口跳跃（清理旧版单实例服务，按端口唯一归属 20000:50000 范围）
