@@ -9,13 +9,13 @@
 [![sing-box](https://img.shields.io/badge/sing--box-v1.14.11-6366f1?style=flat-square)](https://github.com/SagerNet/sing-box/releases)
 [![Memory](https://img.shields.io/badge/Memory-~20MB%20Single%20Binary-10b981?style=flat-square)](#)
 [![CI Check](https://img.shields.io/github/actions/workflow/status/CatEacc/vps-singbox-runbook/ci.yml?style=flat-square&label=CI)](https://github.com/CatEacc/vps-singbox-runbook/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](../LICENSE)
 
 <p>
-  <a href="README.md"><b>中文</b></a> ·
+  <a href="../README.md"><b>中文</b></a> ·
   <a href="README_EN.md"><b>English</b></a> ·
   <b>Русский</b> ·
-  <a href="skills/cateacc-singbox/SKILL.md"><b>AI Agent Skill</b></a> ·
+  <a href="../skills/cateacc-singbox/SKILL.md"><b>AI Agent Skill</b></a> ·
   <a href="https://github.com/CatEacc/vps-xray-runbook/blob/main/SNI_STATUS.md"><b>Монитор SNI (48 Non-CF)</b></a> ·
   <a href="https://cateacc.github.io/"><b>Портал</b></a>
 </p>
