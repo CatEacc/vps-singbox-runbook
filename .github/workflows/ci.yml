@@ -1,4 +1,4 @@
-name: Script & sing-box v1.14.10 Config Check
+name: Script & sing-box Config Check
 
 on:
   push:

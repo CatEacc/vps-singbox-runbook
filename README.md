@@ -22,7 +22,7 @@
 
 256M 小鸡也能稳跑的 **sing-box v1.14+** 一键搭建脚本，无面板单文件仅占 **~20MB 内存**，买完海外 VPS 粘进终端跑完就能直接拿到独享节点。
 
-> **环境要求**：支持 Debian / Ubuntu / Alpine Linux，需 `root` 权限，支持 `amd64` / `arm64` 架构。
+> **环境要求**：支持 Debian / Ubuntu（需 `apt` 与 `systemd`），需 `root` 权限，支持 `amd64` / `arm64` 架构。
 
 ![sing-box 交互菜单实拍](docs/singbox_menu.png)
 
