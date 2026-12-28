@@ -58,6 +58,9 @@ jobs:
           "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box" check -c docs/client.json
           echo "docs/client.json passed sing-box v${SB_VER} check"
 
+      - name: Check route precedence and SS reruns in a temporary directory
+        run: python3 tests/test_route_preservation.py --binary "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box"
+
       - name: End-to-end & behavior regression tests (PYEOF + custom routes + backup rotation + Mode 5 + NFTPY)
         run: |
           sudo install -m 755 "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box" /usr/local/bin/sing-box
