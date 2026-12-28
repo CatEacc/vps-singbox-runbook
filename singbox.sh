@@ -1583,8 +1583,10 @@ ADMIN_SSH_IP=$(printf "%s" "${SSH_CLIENT:-${SSH_CONNECTION:-}}" | awk '{print $1
 if printf "%s" "$ADMIN_SSH_IP" | grep -Eq '^[0-9a-fA-F:.]+$'; then
     F2B_IGNOREIP="${F2B_IGNOREIP} ${ADMIN_SSH_IP}"
 fi
-cat << EOF > /etc/fail2ban/jail.local
-[DEFAULT]
+mkdir -p /etc/fail2ban/jail.d
+cat << EOF > /etc/fail2ban/jail.d/99-vps-ssh.local
+[sshd]
+enabled = true
 ignoreip = $F2B_IGNOREIP
 bantime = 3600
 bantime.increment = true
@@ -1593,9 +1595,6 @@ bantime.maxtime = 2592000
 findtime = 600
 maxretry = 5
 backend = systemd
-
-[sshd]
-enabled = true
 port = $SSH_PORTS
 mode = normal
 EOF
@@ -1697,10 +1696,15 @@ else
     curl -fsSL --connect-timeout 15 --max-time 180 --retry 2 --retry-delay 2 -o "${SB_DL_DIR}/sb.tar.gz" "https://github.com/SagerNet/sing-box/releases/download/v${SB_VERSION}/sing-box-${SB_VERSION}-linux-${SB_ARCH}.tar.gz"
     if command -v sha256sum >/dev/null 2>&1; then
         SB_ACTUAL_SHA=$(sha256sum "${SB_DL_DIR}/sb.tar.gz" | awk '{print $1}')
-        if [ "$SB_ACTUAL_SHA" != "$SB_EXPECTED_SHA" ]; then
-            echo "[错误] sing-box 安装包 SHA256 校验失败 (期望: ${SB_EXPECTED_SHA}, 实际: ${SB_ACTUAL_SHA})" >&2
-            exit 1
-        fi
+    elif command -v python3 >/dev/null 2>&1; then
+        SB_ACTUAL_SHA=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "${SB_DL_DIR}/sb.tar.gz")
+    else
+        echo "[错误] 缺少 sha256sum 与 python3，无法校验 sing-box 二进制完整性，已中止安装。" >&2
+        exit 1
+    fi
+    if [ "$SB_ACTUAL_SHA" != "$SB_EXPECTED_SHA" ]; then
+        echo "[错误] sing-box 安装包 SHA256 校验失败 (期望: ${SB_EXPECTED_SHA}, 实际: ${SB_ACTUAL_SHA})" >&2
+        exit 1
     fi
     tar -xzf "${SB_DL_DIR}/sb.tar.gz" -C "$SB_DL_DIR"
     install -m 755 "${SB_DL_DIR}/sing-box-${SB_VERSION}-linux-${SB_ARCH}/sing-box" /usr/local/bin/sing-box.new && mv -f /usr/local/bin/sing-box.new /usr/local/bin/sing-box
@@ -2333,11 +2337,20 @@ chmod 700 /etc/sing-box && chmod 600 /etc/sing-box/config.json
 
 # 方案 3 端口跳跃（清理旧版单实例服务，按端口唯一归属 20000:50000 范围）
 if [ "$MODE" = "3" ]; then
+    if systemctl is-active --quiet hy2-port-hopping.service 2>/dev/null; then
+        echo "[错误] 检测到本机已启用 hy2-port-hopping.service 占用 UDP 20000-50000 区间，请先停用冲突服务后再部署。" >&2
+        exit 1
+    fi
+    HY2_HOP_SVC="sb-hy2-hopping-${LISTEN_PORT}.service"
+    _other_sb_hop=$(systemctl list-units --type=service --state=active --no-legend 'sb-hy2-hopping-*.service' 2>/dev/null | awk '{print $1}' | grep -Fxv "$HY2_HOP_SVC" | head -n 1 || true)
+    if [ -n "$_other_sb_hop" ]; then
+        echo "[错误] 检测到本机已启用 ${_other_sb_hop} 占用 UDP 20000-50000 区间，请先停用后再在端口 ${LISTEN_PORT} 启用跳跃。" >&2
+        exit 1
+    fi
     if [ -f /etc/systemd/system/sb-hy2-hopping.service ]; then
         systemctl disable --now sb-hy2-hopping.service 2>/dev/null || true
         rm -f /etc/systemd/system/sb-hy2-hopping.service
     fi
-    HY2_HOP_SVC="sb-hy2-hopping-${LISTEN_PORT}.service"
     systemctl stop "$HY2_HOP_SVC" 2>/dev/null || true
     cat << EOF > "/etc/systemd/system/${HY2_HOP_SVC}"
 [Unit]
