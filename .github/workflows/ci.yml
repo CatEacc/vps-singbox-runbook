@@ -44,9 +44,11 @@ jobs:
       - name: Validate client.json with official sing-box (version synced from singbox.sh)
         run: |
           SB_VER="$(grep -oE '^SB_VERSION="[0-9.]+"' singbox.sh | head -n 1 | cut -d'"' -f2)"
-          test -n "$SB_VER"
+          SB_SHA="$(grep -oE '^SB_SHA256_AMD64="[0-9a-f]{64}"' singbox.sh | head -n 1 | cut -d'"' -f2)"
+          test -n "$SB_VER" && test -n "$SB_SHA"
           echo "SB_VER=${SB_VER}" >> "$GITHUB_ENV"
           curl -fsSL -o /tmp/sb.tar.gz "https://github.com/SagerNet/sing-box/releases/download/v${SB_VER}/sing-box-${SB_VER}-linux-amd64.tar.gz"
+          echo "${SB_SHA}  /tmp/sb.tar.gz" | sha256sum -c -
           tar -xzf /tmp/sb.tar.gz -C /tmp
           "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box" version
           "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box" check -c docs/client.json
