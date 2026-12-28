@@ -18,11 +18,12 @@ export PYTHONUTF8=1
 export PYTHONIOENCODING=utf-8
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 SCRIPT_TMPDIR=$(mktemp -d /tmp/sb-runbook.XXXXXX)
-trap 'rm -rf /tmp/sb_result.txt "${SCRIPT_TMPDIR:-}"' EXIT
+SB_RESULT_FILE="${SCRIPT_TMPDIR}/sb_result.txt"
+trap 'rm -rf "${SCRIPT_TMPDIR:-}"' EXIT
 
 SB_VERSION="1.14.12"
-SB_SHA256_AMD64="4ee312005becc6cdb9315508f42238d2908eac62cde895d2000aa278ec7feeec"
-SB_SHA256_ARM64="ec4d676f4f92b6f75065eb9b8e5ea9a3f4181d0624ba1517b5bebd4409bf4182"
+SB_SHA256_AMD64="46c37c49897680f296d2af2b142ddc02fce6f9db139ffbf51b61389f6c22be2a"
+SB_SHA256_ARM64="7dcf7445d816d8a0069255625a70836bb1ff5750c7422d8a13ce74c0a3a19ff6"
 
 if [ "$(id -u)" != "0" ]; then
     echo "[错误] 必须以 root 用户运行此脚本！请先执行 sudo -i"
@@ -1855,12 +1856,12 @@ if [ "$MODE" = "3" ]; then
 fi
 
 echo "[4/4] 生成 sing-box v${SB_VERSION} 零弃用配置并启动服务..."
-install -m 600 /dev/null /tmp/sb_result.txt
+install -m 600 /dev/null "$SB_RESULT_FILE"
 MODE="$MODE" SUBMODE="$SUBMODE" LISTEN_PORT="$LISTEN_PORT" REALITY_SNI="$REALITY_SNI" REALITY_SELF_STEAL="$REALITY_SELF_STEAL" HY2_SNI="${HY2_SNI:-addons.mozilla.org}" \
 CF_DOMAIN="$CF_DOMAIN" HY2_BRUTAL="$HY2_BRUTAL" HY2_OBFS="${HY2_OBFS:-n}" SERVER_IP="$SERVER_IP" \
 ENABLE_RELAY="$ENABLE_RELAY" RES_PROTO="${RES_PROTO:-ss}" RES_IP="$RES_IP" RES_PORT="$RES_PORT" RES_USER="${RES_USER:-}" RES_SS_PASS="$RES_SS_PASS" \
 NODE_PREFIX="${NODE_PREFIX:-}" CLIENT_COUNT="${CLIENT_COUNT:-1}" CLIENT_REMARKS="${CLIENT_REMARKS:-}" \
-python3 - << 'PYEOF' > /tmp/sb_result.txt
+python3 - << 'PYEOF' > "$SB_RESULT_FILE"
 import json, os, sys, uuid, secrets, subprocess, base64, hashlib, urllib.parse, re
 os.umask(0o077)
 
@@ -2214,47 +2215,59 @@ managed_rules = (
     {"domain_suffix": ["dl.google.com", "gvt1.com", "gvt2.com"], "action": "route", "outbound": "direct"},
     {"action": "resolve", "strategy": "ipv4_only"},
 )
+preserved_rules = []
 for r in cfg.get('route', {}).get('rules', []):
     if r in managed_rules:
         continue
     if r.get('action') == 'route' and r.get('outbound') in active_out_tags and str(r.get('outbound', '')).startswith('out-res-'):
         if r.get('auth_user'):
+            preserved_rules.append(r)
             relay_rules.append(r)
             continue
         is_managed_port_rule = set(r.keys()) <= {'inbound', 'action', 'outbound'}
         inb_val = r.get('inbound')
         inb_list = [inb_val] if isinstance(inb_val, str) else (inb_val if isinstance(inb_val, list) else None)
         if not is_managed_port_rule:
-            # 保留带 domain_suffix / ip_cidr 等手工条件的对象，仅剔除失效入站标签
+            # 保留带 domain_suffix / ip_cidr 等手工条件的对象，仅剔除最终配置中已不存在的失效入站标签
             if inb_list is not None:
-                kept = [t for t in inb_list if t not in removed_tags and t in active_inb_tags]
+                kept = [t for t in inb_list if t in active_inb_tags]
                 if kept:
                     r_copy = dict(r)
                     r_copy['inbound'] = kept if isinstance(inb_val, list) else kept[0]
-                    custom_rules.append(r_copy)
+                    preserved_rules.append(r_copy)
             else:
-                custom_rules.append(r)
+                preserved_rules.append(r)
             continue
         if inb_list:
             # 若在已绑整端口落地的端口上追加直连客户，自动将原整端口规则下沉为老客户 auth_user 规则，防止新直连客户被静默劫持进老落地
             if reused_inb is not None and (not relay_tag) and inb_tag in inb_list:
-                others = [t for t in inb_list if t != inb_tag and t not in removed_tags and t in active_inb_tags]
+                others = [t for t in inb_list if t != inb_tag and t in active_inb_tags]
                 if others:
-                    relay_rules.append({"inbound": others, "action": "route", "outbound": r['outbound']})
+                    _ro = {"inbound": others, "action": "route", "outbound": r['outbound']}
+                    preserved_rules.append(_ro)
+                    relay_rules.append(_ro)
                 if locals().get('pre_existing_users'):
-                    relay_rules.append({"inbound": [inb_tag], "auth_user": locals()['pre_existing_users'], "action": "route", "outbound": r['outbound']})
+                    _ru = {"inbound": [inb_tag], "auth_user": locals()['pre_existing_users'], "action": "route", "outbound": r['outbound']}
+                    preserved_rules.append(_ru)
+                    relay_rules.append(_ru)
                 reused_direct_split = True
                 continue
-            kept = [t for t in inb_list if (reused_inb is not None or t != inb_tag) and t not in removed_tags and t in active_inb_tags]
+            kept = [t for t in inb_list if (reused_inb is not None or t != inb_tag) and t in active_inb_tags]
             if kept:
-                relay_rules.append({"inbound": kept, "action": "route", "outbound": r['outbound']})
+                _rk = {"inbound": kept, "action": "route", "outbound": r['outbound']}
+                preserved_rules.append(_rk)
+                relay_rules.append(_rk)
         continue
-    custom_rules.append(r)
+    preserved_rules.append(r)
 if relay_tag:
     if relay_per_user and new_user_names:
-        relay_rules.insert(0, {"inbound": [inb_tag], "auth_user": new_user_names, "action": "route", "outbound": relay_tag})
+        _new_r = {"inbound": [inb_tag], "auth_user": new_user_names, "action": "route", "outbound": relay_tag}
+        preserved_rules.insert(0, _new_r)
+        relay_rules.insert(0, _new_r)
     else:
-        relay_rules.append({"inbound": [inb_tag], "action": "route", "outbound": relay_tag})
+        _new_r = {"inbound": [inb_tag], "action": "route", "outbound": relay_tag}
+        preserved_rules.append(_new_r)
+        relay_rules.append(_new_r)
 
 relayed_inb_set = {t for rr in relay_rules if not rr.get('auth_user') for t in rr.get('inbound', [])}
 has_direct_inb = bool(active_inb_tags - relayed_inb_set) or reused_direct_split
@@ -2266,10 +2279,8 @@ rules = [
     {"ip_is_private": True, "action": "reject"},
     {"rule_set": "geoip-cn", "action": "reject"},
 ]
-# 中转流量在此直接按原域名转发至后端家宽落地，避免前置机本地 DNS 污染出口地理就近解析
-rules.extend(relay_rules)
-# 保留用户手工添加的自定义路由规则
-rules.extend(custom_rules)
+# 按原相对顺序保留中转规则与用户手工自定义规则，避免重跑改变规则优先级
+rules.extend(preserved_rules)
 
 old_rule_sets = [rs for rs in cfg.get('route', {}).get('rule_set', []) if rs.get('tag') != 'geoip-cn']
 rule_sets = [{
@@ -2395,10 +2406,11 @@ if ! systemctl is-active --quiet sing-box; then
     echo "[错误] sing-box 重启后未能保持运行，正在输出日志并自动回滚旧配置..." >&2
     journalctl -u sing-box -n 20 --no-pager >&2 || true
     THIS_BAK=$(grep '^BACKUP_PATH=' "$SB_RESULT_FILE" 2>/dev/null | head -n 1 | cut -d= -f2- || true)
-    LATEST_BAK="${THIS_BAK:-$(find /etc/sing-box -maxdepth 1 -type f -regextype posix-extended -regex '.*/config\.json\.bak\.[0-9]+(\.[0-9]+)?$' 2>/dev/null | sort -r | head -n 1 || true)}"
-    if [ -n "$LATEST_BAK" ] && [ -f "$LATEST_BAK" ]; then
-        cp -f "$LATEST_BAK" /etc/sing-box/config.json
+    if [ -n "$THIS_BAK" ] && [ -f "$THIS_BAK" ]; then
+        cp -f "$THIS_BAK" /etc/sing-box/config.json
         systemctl restart sing-box 2>/dev/null || true
+    else
+        echo "[提示] 本次为首次部署或未找到本轮备份副本，跳过自动回滚。" >&2
     fi
     exit 1
 fi
@@ -2408,16 +2420,16 @@ printf "  ${GREEN}────────────────────�
 printf "  ${WHITE}部署完成！服务状态验收：${R}\n"
 printf "  - sing-box : $(svc_badge sing-box)  (${PINK}v${SB_VERSION}${R})\n"
 printf "  - 配置文件 : ${CYAN}/etc/sing-box/config.json${R}\n"
-if [ -f /tmp/sb_result.txt ]; then
-    if grep -q "RESULT_TYPE=RESIDENTIAL_SS" /tmp/sb_result.txt; then
+if [ -f "$SB_RESULT_FILE" ]; then
+    if grep -q "RESULT_TYPE=RESIDENTIAL_SS" "$SB_RESULT_FILE"; then
         printf "  ${YELLOW}【家宽落地 SS-2022 中转凭据】（请复制到前置优化机脚本中）：${R}\n"
-        grep -E "^SS_(IP|PORT|PASS)=" /tmp/sb_result.txt | sed 's/^/  /'
-    elif grep -q "RESULT_TYPE=LINK" /tmp/sb_result.txt; then
-        SB_CNT=$(grep -c "^SHARE_LINK_ITEM=" /tmp/sb_result.txt 2>/dev/null || echo 0)
+        grep -E "^SS_(IP|PORT|PASS)=" "$SB_RESULT_FILE" | sed 's/^/  /'
+    elif grep -q "RESULT_TYPE=LINK" "$SB_RESULT_FILE"; then
+        SB_CNT=$(grep -c "^SHARE_LINK_ITEM=" "$SB_RESULT_FILE" 2>/dev/null || echo 0)
         if [ "$SB_CNT" -le 1 ]; then
             printf "  ${GREEN}【客户端导入链接】${R}${DIM}（请先关掉客户端顶部总开关再测速！）：${R}\n"
-            SB_URL=$(grep "^SHARE_LINK=" /tmp/sb_result.txt | cut -d'=' -f2- || true)
-            [ -z "$SB_URL" ] && SB_URL=$(grep "^SHARE_LINK_ITEM=" /tmp/sb_result.txt | head -n 1 | cut -f2- || true)
+            SB_URL=$(grep "^SHARE_LINK=" "$SB_RESULT_FILE" | cut -d'=' -f2- || true)
+            [ -z "$SB_URL" ] && SB_URL=$(grep "^SHARE_LINK_ITEM=" "$SB_RESULT_FILE" | head -n 1 | cut -f2- || true)
             printf "  ${WHITE}%s${R}\n" "${SB_URL}"
             if command -v qrencode >/dev/null 2>&1 && [ -n "$SB_URL" ]; then
                 printf "  ${CYAN}【手机扫码导入（Shadowrocket / v2rayNG / Stash）】：${R}\n"
@@ -2455,28 +2467,28 @@ if [ -f /tmp/sb_result.txt ]; then
                     _sopt="$(printf '%s' "$_su" | sed -E "s|@[^:]+:|@${CF_OPT_HOST}:|")-CF%E4%BC%98%E9%80%89"
                     printf "  ${GREEN}[%d-CF优选] %s${R}\n" "$IDX_S" "$_sopt"
                 fi
-            done < <(grep "^SHARE_LINK_ITEM=" /tmp/sb_result.txt)
+            done < <(grep "^SHARE_LINK_ITEM=" "$SB_RESULT_FILE")
         fi
-        if grep -q "^SPKI_SHA256=" /tmp/sb_result.txt; then
+        if grep -q "^SPKI_SHA256=" "$SB_RESULT_FILE"; then
             printf "  ${YELLOW}【sing-box client.json 证书锁定 (certificate_public_key_sha256)】：${R}\n"
-            grep "^SPKI_SHA256=" /tmp/sb_result.txt | cut -d'=' -f2- | sed 's/^/  /'
+            grep "^SPKI_SHA256=" "$SB_RESULT_FILE" | cut -d'=' -f2- | sed 's/^/  /'
         fi
     fi
-    if grep -q "^CLASH_YAML_ITEM=" /tmp/sb_result.txt; then
+    if grep -q "^CLASH_YAML_ITEM=" "$SB_RESULT_FILE"; then
         printf "\n  ${CYAN}【Clash / Mihomo 节点配置（直接复制贴入 proxies，可搭配 vps-clash-runbook 零泄露分流）】：${R}\n"
         while IFS=$'\t' read -r _scm _scy; do
             [ -z "$_scy" ] && continue
             printf "  ${WHITE}%s${R}\n" "$_scy"
-        done < <(grep "^CLASH_YAML_ITEM=" /tmp/sb_result.txt)
+        done < <(grep "^CLASH_YAML_ITEM=" "$SB_RESULT_FILE")
     fi
-    if grep -q "^LOON_ITEM=" /tmp/sb_result.txt; then
+    if grep -q "^LOON_ITEM=" "$SB_RESULT_FILE"; then
         printf "\n  ${CYAN}【Loon 原生节点配置（直接贴入 [Proxy]）】：${R}\n"
         while IFS=$'\t' read -r _slm _sly; do
             [ -z "$_sly" ] && continue
             printf "  ${WHITE}%s${R}\n" "$_sly"
-        done < <(grep "^LOON_ITEM=" /tmp/sb_result.txt)
+        done < <(grep "^LOON_ITEM=" "$SB_RESULT_FILE")
     fi
-    rm -f /tmp/sb_result.txt
+    rm -f "$SB_RESULT_FILE"
 fi
 if [ "$MODE" = "2" ]; then
     printf "  ${GREEN}──────────────────────────────────────────────────────────${R}\n"
