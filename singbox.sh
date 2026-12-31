@@ -82,8 +82,8 @@ SB_RESULT_FILE="${SCRIPT_TMPDIR}/sb_result.txt"
 trap 'rm -rf "${SCRIPT_TMPDIR:-}"' EXIT
 
 SB_VERSION="1.14.13"
-SB_SHA256_AMD64="46c37c49897680f296d2af2b142ddc02fce6f9db139ffbf51b61389f6c22be2a"
-SB_SHA256_ARM64="7dcf7445d816d8a0069255625a70836bb1ff5750c7422d8a13ce74c0a3a19ff6"
+SB_SHA256_AMD64="330664c1c5e10594ca2800a92365459afff3edaf1fae23d8231704f9c136bdb6"
+SB_SHA256_ARM64="7575d2f2cbf7b94a69d3d2d14e7c999eb1f26ead5b8fed0679e3170a0fe70b6b"
 
 if [ "$(id -u)" != "0" ]; then
     echo "[错误] 必须以 root 用户运行此脚本！请先执行 sudo -i"
