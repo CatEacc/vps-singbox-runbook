@@ -70,7 +70,7 @@ npx skills add CatEacc/vps-singbox-runbook
 - **轻量零弃用**：遵循 `sing-box v1.14+` 新版配置规范，不装面板和数据库，常驻内存约 20MB，256M / 512M / LXC / NAT 小鸡都能稳跑。
 - **三大主力协议一键配齐**：默认 `VLESS-REALITY Vision`、支持 `Hysteria 2`（`20000-50000` 端口跳跃 + 可选火蜥蜴混淆 + `pinSHA256` 指纹锁）与 `CF CDN` 四段企业 IP 优选。
 - **内置 48 站非 CF 优选 SNI**：9 大地区自动测速 + 四重验真，支持随时只读重测换域名，不偷烂域名与国内 CDN。
-- **默认安全与防 OOM**：双层封禁出站 `TCP 25` 并拦截 BT，按物理内存分档配置 `BBR + fq`，100% 明文 Shell + Python 可审计。
+- **默认安全与防 OOM**：双层封禁出站 `TCP 25` 并拦截 BT，自动加载独立 `nftables` 表防护 `CVE-2026-157840`（ConfusedTCP），按物理内存分档配置 `BBR + fq`，100% 明文 Shell + Python 可审计。
 - **救砖与多用户分流**：支持同端口 1-50 多用户住宅代理分流、`Argo` 救活、`WARP` 免费解锁与自有域名 Caddy HTTPS 订阅。
 - **全端输出与 AI 代配**：一键导出通用链接 / 二维码 / Clash YAML / Loon 配置，支持 `Claude Code` / `Codex` AI Agent Skill 一句话部署。
 
