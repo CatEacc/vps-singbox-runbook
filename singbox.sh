@@ -1482,6 +1482,44 @@ EOF
     else
         echo "  [警告] nftables 加载 smtp-guard 失败，尝试回退 iptables 封禁出站 TCP 25..." >&2
     fi
+
+    # CVE-2026-157840 (ConfusedTCP): 零重启独立 nftables 表拦截伪造 127.0.0.6 的外部 ICMPv4 报文
+    CONFUSED_TCP_GUARD_OK=0
+    _ctcp_need=$(awk -v v="$(uname -r 2>/dev/null || echo 0.0)" 'BEGIN{split(v,a,"[^0-9]+"); maj=a[1]+0; min=a[2]+0; print (maj<7 || (maj==7 && min<4)) ? 1 : 0}')
+    if [ "$(cat /proc/sys/net/ipv6/conf/all/disable_ipv6 2>/dev/null || echo 0)" = "1" ] || [ "${_ctcp_need:-1}" = "0" ]; then
+        CONFUSED_TCP_GUARD_OK=2
+    else
+        NFT_BIN=$(command -v nft)
+        cat << 'EOF' > /etc/nftables.d/confused-tcp-guard.nft
+table ip confused_tcp_guard
+delete table ip confused_tcp_guard
+table ip confused_tcp_guard {
+    chain input {
+        type filter hook input priority -10; policy accept;
+        iifname != "lo" icmp type destination-unreachable @th,160,32 0x7f000006 counter drop
+    }
+}
+EOF
+        if "$NFT_BIN" -f /etc/nftables.d/confused-tcp-guard.nft 2>/dev/null; then
+            CONFUSED_TCP_GUARD_OK=1
+            cat << EOF > /etc/systemd/system/confused-tcp-guard.service
+[Unit]
+Description=CVE-2026-157840 ConfusedTCP nftables Guard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=${NFT_BIN} -f /etc/nftables.d/confused-tcp-guard.nft
+ExecStop=${NFT_BIN} delete table ip confused_tcp_guard
+
+[Install]
+WantedBy=multi-user.target
+EOF
+            systemctl daemon-reload && systemctl enable --now confused-tcp-guard.service >/dev/null 2>&1 || true
+        fi
+    fi
 fi
 if [ "$SMTP_GUARD_OK" = "0" ] && command -v iptables >/dev/null 2>&1; then
     if (iptables -C OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null || iptables -A OUTPUT -p tcp --dport 25 -j REJECT --reject-with tcp-reset 2>/dev/null); then
@@ -1674,6 +1712,11 @@ if [ "$MODE" = "4" ]; then
         echo "  出站 TCP 25: 已通过 iptables 临时封禁（nftables 不可用，重启后需手动持久化）"
     else
         echo "  出站 TCP 25: [警告] 防火墙加载失败，未能封禁出站 TCP 25（请检查内核模块或权限）"
+    fi
+    if [ "${CONFUSED_TCP_GUARD_OK:-0}" = "1" ]; then
+        echo "  ConfusedTCP: 已通过 confused-tcp-guard.service (nftables) 启用零重启防护 (CVE-2026-157840)"
+    elif [ "${CONFUSED_TCP_GUARD_OK:-0}" = "2" ]; then
+        echo "  ConfusedTCP: 本机已禁用 IPv6 或内核 >= 7.4，不受 CVE-2026-157840 影响"
     fi
     echo "=================================================================="
     exit 0
