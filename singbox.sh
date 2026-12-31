@@ -2615,7 +2615,7 @@ unified-delay: true
 proxies:
 {proxies_block}
 proxy-groups:
-  - name: "PROXY"
+  - name: "代理节点"
     type: select
     proxies:
 {names_block}
@@ -2627,7 +2627,7 @@ rules:
   - GEOIP,LAN,DIRECT,no-resolve
   - DOMAIN-SUFFIX,cn,DIRECT
   - GEOIP,CN,DIRECT
-  - MATCH,PROXY
+  - MATCH,代理节点
 """
 out_p = pathlib.Path("/root/mihomo-config.yaml")
 out_p.write_text(yaml_txt, encoding="utf-8")
