@@ -2628,7 +2628,10 @@ dns:
   proxy-server-nameserver: [223.5.5.5, 119.29.29.29]
   nameserver: [https://1.1.1.1/dns-query, https://8.8.8.8/dns-query]
   nameserver-policy:
-    "geosite:cn,private": [223.5.5.5, 119.29.29.29]
+    "+.cn": [223.5.5.5, 119.29.29.29]
+    "+.qq.com": [223.5.5.5, 119.29.29.29]
+    "+.taobao.com": [223.5.5.5, 119.29.29.29]
+    "+.bilibili.com": [223.5.5.5, 119.29.29.29]
 proxies:
 {proxies_block}
 proxy-groups:
@@ -2637,28 +2640,13 @@ proxy-groups:
     proxies:
 {names_block}
       - DIRECT
-rule-providers:
-  cn_domain:
-    type: http
-    behavior: domain
-    format: mrs
-    url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/cn.mrs"
-    path: ./ruleset/cn_domain.mrs
-    interval: 86400
-  cn_ip:
-    type: http
-    behavior: ipcidr
-    format: mrs
-    url: "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.mrs"
-    path: ./ruleset/cn_ip.mrs
-    interval: 86400
 rules:
   - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT
   - DOMAIN-KEYWORD,stun.,REJECT
   - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
   - GEOIP,LAN,DIRECT,no-resolve
-  - RULE-SET,cn_domain,DIRECT
-  - RULE-SET,cn_ip,DIRECT
+  - DOMAIN-SUFFIX,cn,DIRECT
+  - GEOIP,CN,DIRECT
   - MATCH,PROXY
 """
 out_p = pathlib.Path("/root/mihomo-config.yaml")
