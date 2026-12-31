@@ -14,6 +14,66 @@
 # ==============================================================================
 
 set -euo pipefail
+
+emit_mihomo_base_yaml() {
+    local fname="$1"
+    shift
+    local lines=("$@")
+    [ "${#lines[@]}" -gt 0 ] || return 0
+    command -v python3 >/dev/null 2>&1 || return 0
+    local py_out _saved _b64 _status_tag
+    py_out=$(printf '%s\n' "${lines[@]}" | python3 -c '
+import sys, os, re, gzip, base64, pathlib
+fname = sys.argv[1]
+lines = [l.strip() for l in sys.stdin if l.strip()]
+names = []
+for l in lines:
+    m = re.search(r"name:\s*\"([^\"]+)\"", l)
+    if m: names.append(m.group(1))
+proxies_block = "\n".join("  " + l for l in lines)
+names_block = "\n".join(f"      - \"{n}\"" for n in names)
+yaml_txt = f"""mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: warning
+ipv6: false
+unified-delay: true
+proxies:
+{proxies_block}
+proxy-groups:
+  - name: "代理节点"
+    type: select
+    proxies:
+{names_block}
+      - DIRECT
+rules:
+  - MATCH,代理节点
+"""
+saved = "0"
+out_p = pathlib.Path("/root") / fname
+try:
+    if os.path.islink(out_p):
+        raise OSError("refusing to write through symlink")
+    out_p.write_text(yaml_txt, encoding="utf-8")
+    out_p.chmod(0o600)
+    saved = "1"
+except OSError as e:
+    sys.stderr.write(f"  [提示] 写入 {out_p} 失败 ({e})，下方桌面一键命令仍可直接使用。\n")
+b64 = base64.b64encode(gzip.compress(yaml_txt.encode("utf-8"), compresslevel=9)).decode("ascii")
+print(f"{saved}\t{b64}")
+' "$fname" || true)
+    IFS=$'\t' read -r _saved _b64 <<< "$py_out"
+    [ -n "$_b64" ] || return 0
+    if [ "$_saved" = "1" ]; then
+        _status_tag="（已存至 /root/${fname}）"
+    else
+        _status_tag="（仅输出桌面生成命令）"
+    fi
+    printf "\n  ${GREEN}【Mihomo / FlClash / Bettbox 完整基础可导入配置%s】：${R}\n" "$_status_tag"
+    printf "  ${DIM}提示: 复制下方一行到本机终端回车，桌面 1 秒生成完整 .yaml 后选「文件」导入：${R}\n"
+    printf "  ${YELLOW}[Windows PowerShell]${R}\n  ${WHITE}\$b=[Convert]::FromBase64String('%s');\$gz=New-Object IO.Compression.GzipStream((New-Object IO.MemoryStream(,\$b)),[IO.Compression.CompressionMode]::Decompress);\$d=[Environment]::GetFolderPath('Desktop');\$f=Join-Path \$d '%s';[IO.File]::WriteAllText(\$f,(New-Object IO.StreamReader(\$gz,[Text.Encoding]::UTF8)).ReadToEnd(),(New-Object Text.UTF8Encoding(\$false)));Write-Host \"Saved: \$f\"${R}\n" "$_b64" "$fname"
+    printf "  ${YELLOW}[macOS / Linux]${R}\n  ${WHITE}printf '%%s' '%s' | base64 -d | gunzip > ~/Desktop/%s && echo \"Saved: ~/Desktop/%s\"${R}\n" "$_b64" "$fname" "$fname"
+}
 export PYTHONUTF8=1
 export PYTHONIOENCODING=utf-8
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
@@ -2596,49 +2656,7 @@ if [ -f "$SB_RESULT_FILE" ]; then
             printf "  ${WHITE}%s${R}\n" "$_scy"
             _mihomo_lines+=("$_scy")
         done < <(grep "^CLASH_YAML_ITEM=" "$SB_RESULT_FILE")
-        if [ "${#_mihomo_lines[@]}" -gt 0 ] && command -v python3 >/dev/null 2>&1; then
-            _mihomo_b64=$(printf '%s\n' "${_mihomo_lines[@]}" | python3 -c '
-import sys, re, gzip, base64, pathlib
-lines = [l.strip() for l in sys.stdin if l.strip()]
-names = []
-for l in lines:
-    m = re.search(r"name:\s*\"([^\"]+)\"", l)
-    if m: names.append(m.group(1))
-proxies_block = "\n".join("  " + l for l in lines)
-names_block = "\n".join(f"      - \"{n}\"" for n in names)
-yaml_txt = f"""mixed-port: 7890
-allow-lan: false
-mode: rule
-log-level: warning
-ipv6: false
-unified-delay: true
-proxies:
-{proxies_block}
-proxy-groups:
-  - name: "代理节点"
-    type: select
-    proxies:
-{names_block}
-      - DIRECT
-rules:
-  - MATCH,代理节点
-"""
-for cand in (pathlib.Path("/root/mihomo-config.yaml"), pathlib.Path("/tmp/mihomo-config.yaml")):
-    try:
-        cand.write_text(yaml_txt, encoding="utf-8")
-        cand.chmod(0o600)
-        break
-    except OSError:
-        continue
-print(base64.b64encode(gzip.compress(yaml_txt.encode("utf-8"), compresslevel=9)).decode("ascii"))
-' || true)
-            if [ -n "$_mihomo_b64" ]; then
-                printf "\n  ${GREEN}【Mihomo / FlClash / Bettbox 完整基础可导入配置（已存至 /root/mihomo-config.yaml）】：${R}\n"
-                printf "  ${DIM}提示: 客户端若直接导入 vless:// 超时或不认二维码，复制下方一行到本机终端回车，桌面 1 秒生成完整 .yaml 后选「文件」导入：${R}\n"
-                printf "  ${YELLOW}[Windows PowerShell]${R}\n  ${WHITE}\$b=[Convert]::FromBase64String('%s');\$gz=New-Object IO.Compression.GzipStream((New-Object IO.MemoryStream(,\$b)),[IO.Compression.CompressionMode]::Decompress);\$d=[Environment]::GetFolderPath('Desktop');\$f=Join-Path \$d 'mihomo-config.yaml';[IO.File]::WriteAllText(\$f,(New-Object IO.StreamReader(\$gz,[Text.Encoding]::UTF8)).ReadToEnd(),(New-Object Text.UTF8Encoding(\$false)));Write-Host \"Saved: \$f\"${R}\n" "$_mihomo_b64"
-                printf "  ${YELLOW}[macOS / Linux]${R}\n  ${WHITE}printf '%%s' '%s' | base64 -d | gunzip > ~/Desktop/mihomo-config.yaml && echo \"Saved: ~/Desktop/mihomo-config.yaml\"${R}\n" "$_mihomo_b64"
-            fi
-        fi
+        emit_mihomo_base_yaml "mihomo-config.yaml" "${_mihomo_lines[@]}"
     fi
     if grep -q "^LOON_ITEM=" "$SB_RESULT_FILE"; then
         printf "\n  ${CYAN}【Loon 原生节点配置（直接贴入 [Proxy]）】：${R}\n"
