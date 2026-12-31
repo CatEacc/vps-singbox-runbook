@@ -2,6 +2,8 @@
 
 # vps-singbox-runbook
 
+**简体中文** · [English](docs/README_EN.md)
+
 [![Release](docs/badges/release.svg)](https://github.com/CatEacc/vps-singbox-runbook/releases)
 [![sing-box](docs/badges/sing-box.svg)](https://github.com/SagerNet/sing-box/releases)
 [![CI](docs/badges/ci.svg)](https://github.com/CatEacc/vps-singbox-runbook/actions)
