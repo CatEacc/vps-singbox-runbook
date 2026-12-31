@@ -2623,21 +2623,27 @@ proxy-groups:
 rules:
   - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT
   - DOMAIN-KEYWORD,stun.,REJECT
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
   - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
-  - GEOIP,LAN,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
   - DOMAIN-SUFFIX,cn,DIRECT
-  - GEOIP,CN,DIRECT
   - MATCH,代理节点
 """
-out_p = pathlib.Path("/root/mihomo-config.yaml")
-out_p.write_text(yaml_txt, encoding="utf-8")
-out_p.chmod(0o600)
+for cand in (pathlib.Path("/root/mihomo-config.yaml"), pathlib.Path("/tmp/mihomo-config.yaml")):
+    try:
+        cand.write_text(yaml_txt, encoding="utf-8")
+        cand.chmod(0o600)
+        break
+    except OSError:
+        continue
 print(base64.b64encode(gzip.compress(yaml_txt.encode("utf-8"), compresslevel=9)).decode("ascii"))
-' 2>/dev/null || true)
+' || true)
             if [ -n "$_mihomo_b64" ]; then
-                printf "\n  ${GREEN}【Mihomo / FlClash / Bettbox 完整零泄露配置（已存至 /root/mihomo-config.yaml）】：${R}\n"
+                printf "\n  ${GREEN}【Mihomo / FlClash / Bettbox 完整离线可导入配置（已存至 /root/mihomo-config.yaml）】：${R}\n"
                 printf "  ${DIM}提示: 客户端若直接导入 vless:// 超时或不认二维码，复制下方一行到本机终端回车，桌面 1 秒生成完整 .yaml 后选「文件」导入：${R}\n"
-                printf "  ${YELLOW}[Windows PowerShell]${R}\n  ${WHITE}\$b=[Convert]::FromBase64String('%s');\$gz=New-Object IO.Compression.GzipStream((New-Object IO.MemoryStream(,\$b)),[IO.Compression.CompressionMode]::Decompress);[IO.File]::WriteAllText(\"\$HOME\\Desktop\\mihomo-config.yaml\",(New-Object IO.StreamReader(\$gz,[Text.Encoding]::UTF8)).ReadToEnd(),(New-Object Text.UTF8Encoding(\$false)));Write-Host \"Saved: \$HOME\\Desktop\\mihomo-config.yaml\"${R}\n" "$_mihomo_b64"
+                printf "  ${YELLOW}[Windows PowerShell]${R}\n  ${WHITE}\$b=[Convert]::FromBase64String('%s');\$gz=New-Object IO.Compression.GzipStream((New-Object IO.MemoryStream(,\$b)),[IO.Compression.CompressionMode]::Decompress);\$d=[Environment]::GetFolderPath('Desktop');\$f=Join-Path \$d 'mihomo-config.yaml';[IO.File]::WriteAllText(\$f,(New-Object IO.StreamReader(\$gz,[Text.Encoding]::UTF8)).ReadToEnd(),(New-Object Text.UTF8Encoding(\$false)));Write-Host \"Saved: \$f\"${R}\n" "$_mihomo_b64"
                 printf "  ${YELLOW}[macOS / Linux]${R}\n  ${WHITE}printf '%%s' '%s' | base64 -d | gunzip > ~/Desktop/mihomo-config.yaml && echo \"Saved: ~/Desktop/mihomo-config.yaml\"${R}\n" "$_mihomo_b64"
             fi
         fi
