@@ -6,7 +6,7 @@
   "http_clients": [
     {
       "tag": "proxy-http",
-      "detour": "🚀 前置优化机"
+      "detour": "前置优化机"
     }
   ],
   "dns": {
@@ -15,7 +15,7 @@
         "type": "https",
         "tag": "dns-remote",
         "server": "1.1.1.1",
-        "detour": "🚀 前置优化机"
+        "detour": "前置优化机"
       },
       {
         "type": "https",
@@ -76,33 +76,33 @@
   "outbounds": [
     {
       "type": "selector",
-      "tag": "🚀 前置优化机",
+      "tag": "前置优化机",
       "outbounds": ["Relay-REALITY-Vision", "Relay-Hy2-Hopping"],
       "default": "Relay-REALITY-Vision"
     },
     {
       "type": "selector",
-      "tag": "🏠 纯净家宽出口",
-      "outbounds": ["Residential-ISP-Landing", "🚀 前置优化机"],
+      "tag": "纯净家宽出口",
+      "outbounds": ["Residential-ISP-Landing", "前置优化机"],
       "default": "Residential-ISP-Landing"
     },
     {
       "type": "selector",
-      "tag": "🤖 AI 平台",
-      "outbounds": ["🏠 纯净家宽出口", "🚀 前置优化机"],
-      "default": "🏠 纯净家宽出口"
+      "tag": "AI 平台",
+      "outbounds": ["纯净家宽出口", "前置优化机"],
+      "default": "纯净家宽出口"
     },
     {
       "type": "selector",
-      "tag": "🎬 海外流媒体",
-      "outbounds": ["🏠 纯净家宽出口", "🚀 前置优化机"],
-      "default": "🏠 纯净家宽出口"
+      "tag": "海外流媒体",
+      "outbounds": ["纯净家宽出口", "前置优化机"],
+      "default": "纯净家宽出口"
     },
     {
       "type": "selector",
-      "tag": "🌐 默认代理",
-      "outbounds": ["🚀 前置优化机", "🏠 纯净家宽出口", "direct"],
-      "default": "🚀 前置优化机"
+      "tag": "默认代理",
+      "outbounds": ["前置优化机", "纯净家宽出口", "direct"],
+      "default": "前置优化机"
     },
     {
       "type": "vless",
@@ -148,7 +148,7 @@
       "server_port": 30001,
       "method": "2022-blake3-aes-256-gcm",
       "password": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-      "detour": "🚀 前置优化机"
+      "detour": "前置优化机"
     },
     {
       "type": "direct",
@@ -177,17 +177,17 @@
       {
         "rule_set": ["geosite-openai", "geosite-anthropic", "geosite-gemini"],
         "action": "route",
-        "outbound": "🤖 AI 平台"
+        "outbound": "AI 平台"
       },
       {
         "rule_set": ["geosite-netflix", "geosite-tiktok"],
         "action": "route",
-        "outbound": "🎬 海外流媒体"
+        "outbound": "海外流媒体"
       },
       {
         "rule_set": ["geosite-youtube", "geosite-telegram"],
         "action": "route",
-        "outbound": "🌐 默认代理"
+        "outbound": "默认代理"
       },
       {
         "rule_set": ["geosite-cn", "geoip-cn"],
@@ -267,7 +267,7 @@
         "http_client": "proxy-http"
       }
     ],
-    "final": "🌐 默认代理",
+    "final": "默认代理",
     "auto_detect_interface": true,
     "default_domain_resolver": "dns-direct"
   },

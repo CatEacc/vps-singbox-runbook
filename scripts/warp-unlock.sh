@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # CatEacc Cloudflare WARP 免费解锁分流独立脚本（WireProxy SOCKS5 零失联方案）
-# 仓库: https://github.com/CatEacc/vps-xray-runbook
+# 仓库: https://github.com/CatEacc/vps-singbox-runbook
 # 特性:
 #   - 采用 wireproxy 在本机 127.0.0.1:40000 暴露 WARP SOCKS5 出口，绝不修改宿主机路由表，零 SSH 失联风险
 #   - 适用于机房 IP 跳 Google 验证码、解锁 ChatGPT / Netflix、或纯 IPv6 小鸡补 IPv4 出口
@@ -19,6 +19,12 @@ WP_BIN="/usr/local/bin/wireproxy"
 WGCF_BIN="/usr/local/bin/wgcf"
 SERVICE_FILE="/etc/systemd/system/cateacc-warp.service"
 SOCKS_PORT="${WARP_PORT:-40000}"
+SCRIPT_TMPDIR=""
+cleanup_tmp() {
+    [ -n "${SCRIPT_TMPDIR:-}" ] && rm -rf "$SCRIPT_TMPDIR"
+}
+trap cleanup_tmp EXIT
+
 if [[ ! "$SOCKS_PORT" =~ ^[0-9]+$ ]] || [ "$SOCKS_PORT" -lt 1 ] || [ "$SOCKS_PORT" -gt 65535 ]; then
     echo "[错误] WARP_PORT 端口非法: ${SOCKS_PORT}（仅支持 1-65535）" >&2
     exit 1
@@ -40,10 +46,27 @@ require_root() {
 }
 
 require_systemd() {
-    if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /etc/systemd/system ]; then
-        printf "  ${YELLOW}[提示]${R} 未检测到 systemd（如 Alpine OpenRC），本附属脚本目前仅支持 systemd 系统（Debian / Ubuntu）。\n" >&2
+    if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /run/systemd/system ]; then
+        printf "  ${YELLOW}[提示]${R} 未检测到运行中的 systemd（如 Alpine OpenRC 或纯容器），本附属脚本目前仅支持 systemd 系统（Debian / Ubuntu）。\n" >&2
         exit 1
     fi
+}
+
+require_python3() {
+    if ! command -v python3 >/dev/null 2>&1; then
+        printf "  ${RED}[错误]${R} 未检测到 python3，请先执行: apt-get update && apt-get install -y python3\n" >&2
+        exit 1
+    fi
+}
+
+has_ipv4_egress() {
+    if [ "${HAS_IPV4_EGRESS:-}" = "0" ]; then return 1; fi
+    if [ "${HAS_IPV4_EGRESS:-}" = "1" ]; then return 0; fi
+    if command -v ip >/dev/null 2>&1; then
+        ip -4 route show default 2>/dev/null | grep -q . && return 0
+        ip -6 route show default 2>/dev/null | grep -q . && return 1
+    fi
+    return 0
 }
 
 detect_arch() {
@@ -54,59 +77,167 @@ detect_arch() {
     esac
 }
 
+verify_sha256_file() {
+    local file="$1" expected="$2" actual=""
+    expected=$(printf '%s' "$expected" | tr '[:upper:]' '[:lower:]' | sed 's/^sha256://' | tr -d '[:space:]')
+    if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+        printf "  ${RED}[错误]${R} 未获取到合法的官方 SHA256 校验值 (%s)，已拒绝安装。\n" "${expected:-empty}" >&2
+        exit 1
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual=$(sha256sum "$file" | awk '{print tolower($1)}')
+    elif command -v python3 >/dev/null 2>&1; then
+        actual=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest().lower())' "$file")
+    else
+        printf "  ${RED}[错误]${R} 系统缺少 sha256sum 与 python3，无法校验二进制完整性，已中止安装。\n" >&2
+        exit 1
+    fi
+    if [ "$actual" != "$expected" ]; then
+        printf "  ${RED}[错误]${R} SHA256 校验失败！期望: %s，实际: %s\n" "$expected" "$actual" >&2
+        exit 1
+    fi
+}
+
+fetch_gh_asset_meta() {
+    local repo="$1" prefix="$2" suffix="$3" json_out=""
+    json_out=$(curl -fsSm 10 "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null || true)
+    [ -n "$json_out" ] || return 1
+    PFX_WANT="$prefix" SFX_WANT="$suffix" python3 -c '
+import json, os, sys
+data = json.load(sys.stdin)
+pfx, sfx = os.environ["PFX_WANT"], os.environ["SFX_WANT"]
+for a in data.get("assets", []):
+    nm = a.get("name", "")
+    if nm.startswith(pfx) and nm.endswith(sfx):
+        url = a.get("browser_download_url", "")
+        dig = (a.get("digest") or "").lower().replace("sha256:", "").strip()
+        if url and len(dig) == 64:
+            print(f"{nm}|{url}|{dig}")
+            sys.exit(0)
+sys.exit(1)
+' <<< "$json_out" 2>/dev/null
+}
+
 install_bins() {
-    local arch dl_dir
+    local arch
     arch=$(detect_arch)
-    dl_dir=$(mktemp -d /tmp/cateacc-warp.XXXXXX)
-    trap 'rm -rf "${dl_dir:-}"' RETURN
-    mkdir -p "$WARP_DIR"
-    chmod 700 "$WARP_DIR"
+    install -d -m 700 "$WARP_DIR"
+    if [ -x "$WP_BIN" ] && [ -x "$WGCF_BIN" ]; then
+        return 0
+    fi
+    if ! has_ipv4_egress; then
+        if ! curl -fsSm 6 https://github.com/robots.txt >/dev/null 2>&1; then
+            printf "  ${YELLOW}[纯 IPv6 提示]${R} 检测到本机无默认 IPv4 路由且暂无法直连 GitHub (GitHub 官方无原生 IPv6 AAAA 记录)。\n" >&2
+            printf "  请先执行以下一行命令配置公开 DNS64/NAT64 后再重跑本脚本：\n" >&2
+            printf "  ${CYAN}cp -a /etc/resolv.conf /etc/resolv.conf.bak && printf 'nameserver 2a00:1098:2b::1\\nnameserver 2a01:4f8:c2c:123f::1\\n' > /etc/resolv.conf${R}\n" >&2
+            exit 1
+        fi
+    fi
+
+    [ -n "${SCRIPT_TMPDIR:-}" ] || SCRIPT_TMPDIR=$(mktemp -d /tmp/cateacc-warp.XXXXXX)
 
     if [ ! -x "$WP_BIN" ]; then
-        printf "  ${SKY}-> 正在下载官方 wireproxy (%s)...${R}\n" "$arch"
-        local wp_tag
-        wp_tag=$(curl -fsSm 10 https://api.github.com/repos/whyvl/wireproxy/releases/latest | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | cut -d'"' -f4 || echo "v1.0.9")
-        curl -fsSL --connect-timeout 15 --max-time 120 -o "${dl_dir}/wp.tar.gz" "https://github.com/whyvl/wireproxy/releases/download/${wp_tag}/wireproxy_linux_${arch}.tar.gz"
-        tar -xzf "${dl_dir}/wp.tar.gz" -C "$dl_dir"
-        install -m 755 "${dl_dir}/wireproxy" "${WP_BIN}.new" && mv -f "${WP_BIN}.new" "$WP_BIN"
+        printf "  ${SKY}-> 正在下载并校验官方 wireproxy (%s)...${R}\n" "$arch"
+        local wp_asset="wireproxy_linux_${arch}.tar.gz" wp_meta wp_url wp_sha
+        wp_meta=$(fetch_gh_asset_meta "whyvl/wireproxy" "wireproxy_linux_${arch}" ".tar.gz" || true)
+        if [ -n "$wp_meta" ]; then
+            IFS='|' read -r wp_asset wp_url wp_sha <<< "$wp_meta"
+        else
+            wp_url="https://github.com/whyvl/wireproxy/releases/download/v1.1.3/${wp_asset}"
+            curl -fsSL --connect-timeout 10 --max-time 30 -o "${SCRIPT_TMPDIR}/wp_checksums.txt" "https://github.com/whyvl/wireproxy/releases/download/v1.1.3/checksums.txt"
+            wp_sha=$(awk -v f="$wp_asset" '$2 == f || $2 == "*"f {print $1; exit}' "${SCRIPT_TMPDIR}/wp_checksums.txt")
+        fi
+        curl -fsSL --connect-timeout 15 --max-time 120 -o "${SCRIPT_TMPDIR}/wp.tar.gz" "$wp_url"
+        verify_sha256_file "${SCRIPT_TMPDIR}/wp.tar.gz" "$wp_sha"
+        tar -xzf "${SCRIPT_TMPDIR}/wp.tar.gz" -C "$SCRIPT_TMPDIR"
+        install -m 755 "${SCRIPT_TMPDIR}/wireproxy" "${WP_BIN}.new" && mv -f "${WP_BIN}.new" "$WP_BIN"
     fi
 
     if [ ! -x "$WGCF_BIN" ]; then
-        printf "  ${SKY}-> 正在下载官方 wgcf (%s)...${R}\n" "$arch"
-        local wgcf_tag
-        wgcf_tag=$(curl -fsSm 10 https://api.github.com/repos/ViRb3/wgcf/releases/latest | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | cut -d'"' -f4 || echo "v2.2.22")
-        local wgcf_ver="${wgcf_tag#v}"
-        curl -fsSL --connect-timeout 15 --max-time 120 -o "${WGCF_BIN}.new" "https://github.com/ViRb3/wgcf/releases/download/${wgcf_tag}/wgcf_${wgcf_ver}_linux_${arch}"
-        chmod 755 "${WGCF_BIN}.new" && mv -f "${WGCF_BIN}.new" "$WGCF_BIN"
+        printf "  ${SKY}-> 正在下载并校验官方 wgcf (%s)...${R}\n" "$arch"
+        local wgcf_meta wgcf_asset wgcf_url wgcf_sha
+        wgcf_meta=$(fetch_gh_asset_meta "ViRb3/wgcf" "wgcf_" "_linux_${arch}" || true)
+        if [ -n "$wgcf_meta" ]; then
+            IFS='|' read -r wgcf_asset wgcf_url wgcf_sha <<< "$wgcf_meta"
+        else
+            wgcf_asset="wgcf_2.3.1_linux_${arch}"
+            wgcf_url="https://github.com/ViRb3/wgcf/releases/download/v2.3.1/${wgcf_asset}"
+            curl -fsSL --connect-timeout 10 --max-time 30 -o "${SCRIPT_TMPDIR}/wgcf_checksums.txt" "https://github.com/ViRb3/wgcf/releases/download/v2.3.1/checksums.txt"
+            wgcf_sha=$(awk -v f="$wgcf_asset" '$2 == f || $2 == "*"f {print $1; exit}' "${SCRIPT_TMPDIR}/wgcf_checksums.txt")
+        fi
+        curl -fsSL --connect-timeout 15 --max-time 120 -o "${SCRIPT_TMPDIR}/${wgcf_asset}" "$wgcf_url"
+        verify_sha256_file "${SCRIPT_TMPDIR}/${wgcf_asset}" "$wgcf_sha"
+        install -m 755 "${SCRIPT_TMPDIR}/${wgcf_asset}" "${WGCF_BIN}.new" && mv -f "${WGCF_BIN}.new" "$WGCF_BIN"
     fi
+}
+
+profile_is_complete() {
+    [ -s "${WARP_DIR}/wgcf-profile.conf" ] && \
+    grep -qE '^[[:space:]]*PrivateKey[[:space:]]*=[[:space:]]*[^[:space:]]+' "${WARP_DIR}/wgcf-profile.conf" && \
+    grep -qE '^[[:space:]]*PublicKey[[:space:]]*=[[:space:]]*[^[:space:]]+' "${WARP_DIR}/wgcf-profile.conf" && \
+    grep -qE '^[[:space:]]*Endpoint[[:space:]]*=[[:space:]]*[^[:space:]]+' "${WARP_DIR}/wgcf-profile.conf"
 }
 
 enable_warp() {
     require_root
     require_systemd
+    require_python3
     install_bins
-    mkdir -p "$WARP_DIR"
-    chmod 700 "$WARP_DIR"
+    install -d -m 700 "$WARP_DIR"
     cd "$WARP_DIR"
 
-    if [ ! -f "${WARP_DIR}/wgcf-profile.conf" ]; then
-        printf "  ${SKY}-> 正在向 Cloudflare 免费注册 WARP WireGuard 账号...${R}\n"
-        "$WGCF_BIN" register --accept-tos >/dev/null
-        "$WGCF_BIN" generate >/dev/null
+    if ! profile_is_complete; then
+        rm -f "${WARP_DIR}/wgcf-profile.conf"
+        if [ -s "${WARP_DIR}/wgcf-account.toml" ]; then
+            printf "  ${SKY}-> 检测到已有 wgcf-account.toml，尝试直接生成 WARP WireGuard 配置...${R}\n"
+            if ! (umask 077; "$WGCF_BIN" generate >/dev/null 2>&1) || ! profile_is_complete; then
+                printf "  ${YELLOW}-> 现有账号配置生成未成功，正在重新注册免费 WARP 账号...${R}\n"
+                rm -f "${WARP_DIR}/wgcf-account.toml" "${WARP_DIR}/wgcf-profile.conf"
+                (umask 077; "$WGCF_BIN" register --accept-tos >/dev/null && "$WGCF_BIN" generate >/dev/null)
+            fi
+        else
+            printf "  ${SKY}-> 正在向 Cloudflare 免费注册 WARP WireGuard 账号...${R}\n"
+            rm -f "${WARP_DIR}/wgcf-account.toml"
+            (umask 077; "$WGCF_BIN" register --accept-tos >/dev/null && "$WGCF_BIN" generate >/dev/null)
+        fi
+        if ! profile_is_complete; then
+            printf "  ${RED}[错误]${R} wgcf-profile.conf 生成失败或缺少核心密钥字段（可能触发 Cloudflare API 429 限流），请稍后重试。\n" >&2
+            exit 1
+        fi
     fi
     chmod 600 "${WARP_DIR}/wgcf-account.toml" "${WARP_DIR}/wgcf-profile.conf" 2>/dev/null || true
 
+    local ipv6_only="0"
+    has_ipv4_egress || ipv6_only="1"
+
     # 转换为 wireproxy 配置，仅监听 127.0.0.1:${SOCKS_PORT}，绝不触碰宿主机路由表
-    python3 - << PY
-import re
+    WARP_DIR="$WARP_DIR" SOCKS_PORT="$SOCKS_PORT" IPV6_ONLY="$ipv6_only" python3 - << 'PY'
+import os, re
 from pathlib import Path
 
-src = Path("${WARP_DIR}/wgcf-profile.conf").read_text(encoding="utf-8")
-priv = re.search(r"PrivateKey\s*=\s*(\S+)", src).group(1)
+os.umask(0o077)
+warp_dir = Path(os.environ["WARP_DIR"])
+socks_port = os.environ["SOCKS_PORT"]
+ipv6_only = os.environ.get("IPV6_ONLY", "0") == "1"
+
+src = (warp_dir / "wgcf-profile.conf").read_text(encoding="utf-8")
+m_priv = re.search(r"PrivateKey\s*=\s*(\S+)", src)
+m_pub = re.search(r"PublicKey\s*=\s*(\S+)", src)
+m_ep = re.search(r"Endpoint\s*=\s*(\S+)", src)
+if not (m_priv and m_pub and m_ep):
+    raise SystemExit("[错误] wgcf-profile.conf 缺少 PrivateKey / PublicKey / Endpoint 字段")
+priv = m_priv.group(1)
+pub = m_pub.group(1)
+ep = m_ep.group(1)
 addrs = [a.strip() for a in re.findall(r"Address\s*=\s*([^\n]+)", src)]
-pub = re.search(r"PublicKey\s*=\s*(\S+)", src).group(1)
-ep = re.search(r"Endpoint\s*=\s*(\S+)", src).group(1)
-# 若默认域名解析异常，保留官方 engage.cloudflareclient.com:2408
+
+if ipv6_only:
+    dns_val = "2606:4700:4700::1111, 1.1.1.1"
+    if not ep.startswith("["):
+        ep = "[2606:4700:d0::a29f:c001]:2408"
+else:
+    dns_val = "1.1.1.1"
+
 lines = [
     "[Interface]",
     f"PrivateKey = {priv}",
@@ -117,7 +248,7 @@ for a in addrs:
         if item:
             lines.append(f"Address = {item}")
 lines += [
-    "DNS = 1.1.1.1",
+    f"DNS = {dns_val}",
     "MTU = 1280",
     "",
     "[Peer]",
@@ -128,9 +259,9 @@ lines += [
     "KeepAlive = 25",
     "",
     "[Socks5]",
-    "BindAddress = 127.0.0.1:${SOCKS_PORT}",
+    f"BindAddress = 127.0.0.1:{socks_port}",
 ]
-out = Path("${WARP_DIR}/wireproxy.conf")
+out = warp_dir / "wireproxy.conf"
 out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 out.chmod(0o600)
 PY
@@ -154,6 +285,11 @@ EOF
     systemctl enable cateacc-warp.service >/dev/null 2>&1 || true
     systemctl restart cateacc-warp.service
     sleep 2
+    if ! systemctl is-active --quiet cateacc-warp.service; then
+        printf "  ${RED}[错误]${R} cateacc-warp.service 启动失败，最近日志如下：\n" >&2
+        journalctl -u cateacc-warp.service -n 15 --no-pager >&2 || true
+        exit 1
+    fi
 
     show_status
     echo ""

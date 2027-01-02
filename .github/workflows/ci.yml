@@ -16,30 +16,73 @@ jobs:
 
       - name: Bash syntax check (bash -n)
         run: |
-          bash -n singbox.sh
-          echo "singbox.sh syntax OK"
+          bash -n singbox.sh scripts/*.sh
+          echo "singbox.sh and scripts/*.sh syntax OK"
 
       - name: ShellCheck error-level audit
         run: |
-          shellcheck -S error singbox.sh
+          shellcheck -S error singbox.sh scripts/*.sh
           echo "ShellCheck error-level audit OK"
 
-      - name: Verify embedded Python blocks compile
+      - name: Verify embedded Python blocks, LF endings, helper SHA256, & markdown links
         run: |
           python3 - << 'PY'
-          import re, ast
-          src = open("singbox.sh", encoding="utf-8").read()
+          import ast, glob, pathlib, re
+
+          root = pathlib.Path(".").resolve()
+          for p in sorted(list(root.glob("*.sh")) + list(root.glob("scripts/*.sh")) + list(root.glob("tests/*.py"))):
+              raw = p.read_bytes()
+              assert not raw.startswith(b"\xef\xbb\xbf"), f"{p}: unexpected UTF-8 BOM"
+              assert b"\r" not in raw, f"{p}: unexpected CRLF line endings"
+
+          src = (root / "singbox.sh").read_text(encoding="utf-8")
           blocks = re.findall(r"python3\s+-\s*<<\s*'([A-Z0-9_]+)'[^\n]*\n(.*?)\n\1\b", src, re.S)
           print(f"singbox.sh: Found {len(blocks)} embedded Python blocks")
           assert len(blocks) == 7, f"Expected 7 embedded Python blocks, got {len(blocks)}"
           for idx, (tag, code) in enumerate(blocks, 1):
               ast.parse(code)
               print(f"  Block #{idx} ({tag}): syntax OK")
+
+          assert "www.python.org" in src and "addons.mozilla.org" in src, "singbox.sh: missing core SNI fallback pool"
+          for hp in sorted(glob.glob("scripts/*.sh")):
+              hsrc = open(hp, encoding="utf-8").read()
+              assert "verify_sha256_file" in hsrc, f"{hp}: missing verify_sha256_file SHA256 guard"
+              assert "RETURN" not in hsrc, f"{hp}: must use EXIT trap instead of RETURN trap"
+              assert "https://github.com/CatEacc/vps-singbox-runbook" in hsrc, f"{hp}: wrong repo header comment"
+
+          for name in ["singbox.sh"] + sorted(glob.glob("scripts/*.sh")):
+              s = open(name, encoding="utf-8").read()
+              for idx, line in enumerate(s.splitlines(), 1):
+                  st = line.strip()
+                  if st.startswith("#") or st.startswith("echo ") or st.startswith("printf "):
+                      continue
+                  if re.search(r"\bcurl\b[^\n]*(\s-o\s|\s-1sLf\b)", st) and "--max-time" not in st and not re.search(r"-[A-Za-z]*m\s+\d+", st):
+                      raise AssertionError(f"{name}:L{idx} bare curl download without timeout: {st}")
+
+          cjson = (root / "docs/client.json").read_text(encoding="utf-8")
+          assert not any(ord(ch) > 0xFFFF for ch in cjson), "docs/client.json still contains Unicode Emoji"
+
+          for md in sorted(root.rglob("*.md")):
+              txt = md.read_text(encoding="utf-8")
+              for m in re.finditer(r"\[[^\]]*\]\(([^)]+)\)", txt):
+                  u = m.group(1).split("#", 1)[0].strip()
+                  if not u or u.startswith(("mailto:", "javascript:")):
+                      continue
+                  if u.startswith(("http://", "https://")):
+                      gh_m = re.match(r"^https://github\.com/CatEacc/vps-singbox-runbook/(?:blob|tree)/main/(.+)$", u)
+                      if gh_m:
+                          target = root / gh_m.group(1)
+                          assert target.exists(), f"{md}: broken repo GitHub link: {u}"
+                  else:
+                      target = (md.parent / u).resolve()
+                      assert target.exists(), f"{md}: broken relative link: {u}"
+          print("Embedded Python, LF endings, helper SHA256, zero Emoji & markdown links OK")
           PY
 
-      - name: Smoke-test read-only SNI check mode
+      - name: Smoke-test non-root read-only SNI check mode
         run: |
-          sudo bash singbox.sh sni www.gentoo.org
+          bash singbox.sh sni www.python.org
+          MODE=sni bash singbox.sh "" www.python.org
 
       - name: Validate client.json with official sing-box (version synced from singbox.sh)
         run: |
@@ -61,24 +104,42 @@ jobs:
       - name: Check route precedence and SS reruns in a temporary directory
         run: python3 tests/test_route_preservation.py --binary "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box"
 
-      - name: End-to-end & behavior regression tests (PYEOF + custom routes + backup rotation + Mode 5 + NFTPY)
+      - name: End-to-end & regression tests (PYEOF + SSRF resolve + Mihomo YAML + dual-stack EOF + IPv6-only + NFTPY)
         run: |
+          python3 - << 'PY'
+          import base64, gzip, json, re, subprocess, yaml
+
+          special_name = 'VIP"Node\\1'
+          proxy_line = f'- {{name: {json.dumps(special_name, ensure_ascii=False)}, type: vless, server: "203.0.113.20", port: 443, uuid: "00000000-0000-0000-0000-000000000001", udp: true, tls: true}}'
+          src = open("singbox.sh", encoding="utf-8").read()
+          fn_src = src.split("\nexport PYTHONUTF8=1", 1)[0]
+          cmd = fn_src + "\nR=''; GREEN=''; DIM=''; YELLOW=''; WHITE=''; emit_mihomo_base_yaml 'ci-sb-test.yaml' " + repr(proxy_line)
+          out = subprocess.check_output(["bash", "-c", cmd], text=True)
+          m = re.search(r"FromBase64String\('([^']+)'\)", out)
+          assert m, f"singbox.sh: missing base64 gzip output:\n{out}"
+          raw_yaml = gzip.decompress(base64.b64decode(m.group(1))).decode("utf-8")
+          doc = yaml.safe_load(raw_yaml)
+          assert doc["proxies"][0]["name"] == special_name, doc
+          assert doc["proxy-groups"][0]["proxies"][0] == special_name, doc
+          print("singbox.sh emit_mihomo_base_yaml quote/backslash YAML regression OK")
+          PY
+
           sudo install -m 755 "/tmp/sing-box-${SB_VER}-linux-amd64/sing-box" /usr/local/bin/sing-box
-          sudo mkdir -p /etc/sing-box /etc/nftables.d
+          sudo install -d -m 700 /etc/sing-box /etc/nftables.d
           sudo python3 - << 'PY'
           import json, os, re, subprocess
 
           sb_src = open("singbox.sh", encoding="utf-8").read()
           pyeof = re.search(r"python3\s+-\s*<<\s*'PYEOF'[^\n]*\n(.*?)\nPYEOF\b", sb_src, re.S).group(1)
-          sbexp = re.search(r"python3\s+-\s*<<\s*'SBEXPPY'[^\n]*\n(.*?)\nSBEXPPY\b", sb_src, re.S).group(1)
           nftpy = re.search(r"python3\s+-\s*<<\s*'NFTPY'[^\n]*\n(.*?)\nNFTPY\b", sb_src, re.S).group(1)
 
           base_env = os.environ.copy()
           base_env.update({
+              "HAS_IPV4_EGRESS": "1",
               "MODE": "1",
               "SUBMODE": "1",
               "LISTEN_PORT": "443",
-              "REALITY_SNI": "www.gentoo.org",
+              "REALITY_SNI": "www.python.org",
               "HY2_SNI": "addons.mozilla.org",
               "CF_DOMAIN": "",
               "HY2_BRUTAL": "n",
@@ -86,21 +147,22 @@ jobs:
               "SERVER_IP": "203.0.113.20",
               "ENABLE_RELAY": "y",
               "RES_PROTO": "socks",
-              "RES_IP": "198.51.100.8",
+              "RES_IP": "[198.51.100.8]",
               "RES_PORT": "1080",
               "RES_USER": "",
               "RES_SS_PASS": "",
               "NODE_PREFIX": "VIP|SB",
               "CLIENT_COUNT": "2",
-              "CLIENT_REMARKS": 'u1,u"2',
+              "CLIENT_REMARKS": 'u1,u"2\\z',
           })
           out1 = subprocess.check_output(["python3", "-c", pyeof], env=base_env, text=True)
           assert "SHARE_LINK_ITEM=VIP|SB-u1\tvless://" in out1, out1
-          assert 'CLASH_YAML_ITEM=VIP|SB-u"2\t' in out1, out1
+          assert 'CLASH_YAML_ITEM=VIP|SB-u"2\\z\t' in out1, out1
 
           # Inject a user custom routing rule + 6 older backups before re-running
           cfg_path = "/etc/sing-box/config.json"
           cfg_pre = json.load(open(cfg_path, encoding="utf-8"))
+          assert any(o.get("server") == "198.51.100.8" for o in cfg_pre["outbounds"]), cfg_pre["outbounds"]
           custom_rule = {"domain_suffix": ["custom-keep.example"], "action": "route", "outbound": "direct"}
           cfg_pre["route"]["rules"].append(custom_rule)
           open(cfg_path, "w", encoding="utf-8").write(json.dumps(cfg_pre, indent=2))
@@ -116,21 +178,29 @@ jobs:
           assert "pbk=&" not in out2 and "pbk=" in out2, out2
           cfg = json.load(open(cfg_path, encoding="utf-8"))
           rules = cfg["route"]["rules"]
-          assert any(r.get("inbound") == ["in-vless-443"] and r.get("auth_user") == ["VIP|SB-u1", 'VIP|SB-u"2'] and str(r.get("outbound", "")).startswith("out-res-") for r in rules), rules
+          assert any(r.get("inbound") == ["in-vless-443"] and r.get("auth_user") == ["VIP|SB-u1", 'VIP|SB-u"2\\z'] and str(r.get("outbound", "")).startswith("out-res-") for r in rules), rules
           assert not any(r.get("inbound") == ["in-vless-443"] and not r.get("auth_user") for r in rules), rules
           assert custom_rule in rules, f"Custom routing rule lost on re-run: {rules}"
+          # SSRF regression check: resolve + ip_is_private + geoip-cn MUST precede custom/relay rules
+          idx_res = next(i for i, r in enumerate(rules) if r.get("action") == "resolve")
+          idx_priv = next(i for i, r in enumerate(rules) if r.get("ip_is_private") is True)
+          idx_cn = next(i for i, r in enumerate(rules) if r.get("rule_set") == "geoip-cn")
+          idx_custom = rules.index(custom_rule)
+          assert idx_res < idx_priv < idx_cn < idx_custom, rules
           baks = sorted(f for f in os.listdir("/etc/sing-box") if f.startswith("config.json.bak."))
           assert len(baks) <= 5, f"Expected <=5 backups after rotation, got {baks}"
           assert "config.json.bak.1700000001" not in baks, f"Oldest backup not pruned: {baks}"
           assert any(int(b.rsplit(".", 1)[1]) > 1700000006 for b in baks), f"Latest backup missing: {baks}"
           subprocess.check_call(["/usr/local/bin/sing-box", "check", "-c", cfg_path])
 
-          # Mode 5 export must output ALL 3 users
-          exp_env = os.environ.copy()
-          exp_env.update({"SERVER_IP": "203.0.113.20", "SERVER_IPV6": "", "EXPORT_V6": "0"})
-          exp_out = subprocess.check_output(["python3", "-c", sbexp], env=exp_env, text=True)
-          for expected in ("VIP|SB-u1", 'VIP|SB-u"2', "VIP|SB-direct_u3"):
-              assert expected in exp_out, f"Mode 5 missing {expected}:\n{exp_out}"
+          # Pure IPv6-only egress adaptation check
+          env_v6 = env2.copy()
+          env_v6.update({"HAS_IPV4_EGRESS": "0", "SERVER_IP": "2001:db8::20", "LISTEN_PORT": "8444", "CLIENT_REMARKS": "v6_u4"})
+          subprocess.check_call(["python3", "-c", pyeof], env=env_v6)
+          cfg_v6 = json.load(open(cfg_path, encoding="utf-8"))
+          assert cfg_v6["dns"]["strategy"] == "prefer_ipv6", cfg_v6["dns"]
+          assert {"action": "resolve", "strategy": "prefer_ipv6"} in cfg_v6["route"]["rules"], cfg_v6["route"]["rules"]
+          subprocess.check_call(["/usr/local/bin/sing-box", "check", "-c", cfg_path])
 
           # Non-interactive whitelist NFTPY generation & invalid IP rejection
           nft_env = os.environ.copy()
@@ -142,5 +212,11 @@ jobs:
           bad_env["RES_WHITELIST_IP"] = "not-a-valid-ip"
           res = subprocess.run(["python3", "-c", nftpy], env=bad_env)
           assert res.returncode != 0, "Invalid whitelist IP should fail"
-          print("sing-box PYEOF + custom route + backup rotation + Mode 5 + NFTPY whitelist tests OK")
           PY
+
+          # Dual-stack non-interactive </dev/null Mode 5 export test (must output all users + [Loon] without read EOF crash)
+          EXP_OUT="$(sudo SERVER_IP=203.0.113.20 SERVER_IPV6=2001:db8::20 bash singbox.sh 5 </dev/null)"
+          for expected in "VIP|SB-u1" 'VIP|SB-u"2\z' "VIP|SB-direct_u3" "[Loon]"; do
+            echo "$EXP_OUT" | grep -Fq "$expected"
+          done
+          echo "sing-box PYEOF + SSRF resolve + Mihomo YAML + dual-stack EOF Mode 5 + IPv6-only + NFTPY tests OK"

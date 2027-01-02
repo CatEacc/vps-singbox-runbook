@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # CatEacc 自有域名 ACME 正规 HTTPS 聚合订阅托管脚本（Caddy 自动签发与续期）
-# 仓库: https://github.com/CatEacc/vps-xray-runbook
+# 仓库: https://github.com/CatEacc/vps-singbox-runbook
 # 特性:
 #   - 配合 pure.sh [4] / singbox.sh [5] 生成的 /root/cateacc_sub.txt 自动提供 HTTPS 订阅链接
 #   - 使用官方 Caddy 自动申请并续期 Let's Encrypt 正规证书，随机 24 位安全路径防扫描
@@ -19,6 +19,11 @@ SUB_WEBROOT="/var/lib/cateacc-sub"
 SUB_SRC="${SUB_SRC:-/root/cateacc_sub.txt}"
 CADDY_BIN="/usr/local/bin/caddy"
 SERVICE_FILE="/etc/systemd/system/cateacc-sub.service"
+SCRIPT_TMPDIR=""
+cleanup_tmp() {
+    [ -n "${SCRIPT_TMPDIR:-}" ] && rm -rf "$SCRIPT_TMPDIR"
+}
+trap cleanup_tmp EXIT
 
 if [ -t 1 ]; then
     R=$'\033[0m'; WHITE=$'\033[1;37m'; DIM=$'\033[2;37m'
@@ -36,8 +41,29 @@ require_root() {
 }
 
 require_systemd() {
-    if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /etc/systemd/system ]; then
-        printf "  ${YELLOW}[提示]${R} 未检测到 systemd（如 Alpine OpenRC），本附属脚本目前仅支持 systemd 系统（Debian / Ubuntu）。\n" >&2
+    if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /run/systemd/system ]; then
+        printf "  ${YELLOW}[提示]${R} 未检测到运行中的 systemd（如 Alpine OpenRC 或纯容器），本附属脚本目前仅支持 systemd 系统（Debian / Ubuntu）。\n" >&2
+        exit 1
+    fi
+}
+
+verify_sha256_file() {
+    local file="$1" expected="$2" actual=""
+    expected=$(printf '%s' "$expected" | tr '[:upper:]' '[:lower:]' | sed 's/^sha256://' | tr -d '[:space:]')
+    if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+        printf "  ${RED}[错误]${R} 未获取到合法的官方 SHA256 校验值 (%s)，已拒绝安装。\n" "${expected:-empty}" >&2
+        exit 1
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual=$(sha256sum "$file" | awk '{print tolower($1)}')
+    elif command -v python3 >/dev/null 2>&1; then
+        actual=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest().lower())' "$file")
+    else
+        printf "  ${RED}[错误]${R} 系统缺少 sha256sum 与 python3，无法校验二进制完整性，已中止安装。\n" >&2
+        exit 1
+    fi
+    if [ "$actual" != "$expected" ]; then
+        printf "  ${RED}[错误]${R} SHA256 校验失败！期望: %s，实际: %s\n" "$expected" "$actual" >&2
         exit 1
     fi
 }
@@ -50,26 +76,25 @@ install_caddy() {
         CADDY_BIN=$(command -v caddy)
         return 0
     fi
-    local arch
+    local arch c_tag c_ver c_tar expected_sha="" api_json=""
     case "$(uname -m)" in
         x86_64|amd64)  arch="amd64" ;;
         aarch64|arm64) arch="arm64" ;;
         *) printf "  ${RED}[错误]${R} 暂不支持架构: %s\n" "$(uname -m)" >&2; exit 1 ;;
     esac
-    printf "  ${SKY}-> 正在下载官方 Caddy (%s)...${R}\n" "$arch"
-    local c_tag c_ver dl_dir
-    c_tag=$(curl -fsSm 10 https://api.github.com/repos/caddyserver/caddy/releases/latest | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | cut -d'"' -f4 || echo "v2.9.1")
+    printf "  ${SKY}-> 正在下载并校验官方 Caddy (%s)...${R}\n" "$arch"
+    api_json=$(curl -fsSm 10 https://api.github.com/repos/caddyserver/caddy/releases/latest 2>/dev/null || true)
+    c_tag=$(printf '%s\n' "$api_json" | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | cut -d'"' -f4 || true)
+    c_tag="${c_tag:-v2.11.9}"
     c_ver="${c_tag#v}"
-    dl_dir=$(mktemp -d /tmp/cateacc-caddy.XXXXXX)
-    trap 'rm -rf "${dl_dir:-}"' RETURN
-    local c_tar="caddy_${c_ver}_linux_${arch}.tar.gz"
-    curl -fsSL --connect-timeout 15 --max-time 120 -o "${dl_dir}/${c_tar}" "https://github.com/caddyserver/caddy/releases/download/${c_tag}/${c_tar}"
-    if command -v sha256sum >/dev/null 2>&1; then
-        curl -fsSL --connect-timeout 10 --max-time 30 -o "${dl_dir}/checksums.txt" "https://github.com/caddyserver/caddy/releases/download/${c_tag}/caddy_${c_ver}_checksums.txt"
-        (cd "$dl_dir" && grep -E "[[:space:]]${c_tar}$" checksums.txt | sha256sum -c - >/dev/null)
-    fi
-    tar -xzf "${dl_dir}/${c_tar}" -C "$dl_dir"
-    install -m 755 "${dl_dir}/caddy" "${CADDY_BIN}.new" && mv -f "${CADDY_BIN}.new" "$CADDY_BIN"
+    c_tar="caddy_${c_ver}_linux_${arch}.tar.gz"
+    [ -n "${SCRIPT_TMPDIR:-}" ] || SCRIPT_TMPDIR=$(mktemp -d /tmp/cateacc-caddy.XXXXXX)
+    curl -fsSL --connect-timeout 15 --max-time 120 -o "${SCRIPT_TMPDIR}/${c_tar}" "https://github.com/caddyserver/caddy/releases/download/${c_tag}/${c_tar}"
+    curl -fsSL --connect-timeout 10 --max-time 30 -o "${SCRIPT_TMPDIR}/checksums.txt" "https://github.com/caddyserver/caddy/releases/download/${c_tag}/caddy_${c_ver}_checksums.txt"
+    expected_sha=$(awk -v f="$c_tar" '$2 == f || $2 == "*"f {print $1; exit}' "${SCRIPT_TMPDIR}/checksums.txt")
+    verify_sha256_file "${SCRIPT_TMPDIR}/${c_tar}" "$expected_sha"
+    tar -xzf "${SCRIPT_TMPDIR}/${c_tar}" -C "$SCRIPT_TMPDIR"
+    install -m 755 "${SCRIPT_TMPDIR}/caddy" "${CADDY_BIN}.new" && mv -f "${CADDY_BIN}.new" "$CADDY_BIN"
 }
 
 read_meta_val() {
@@ -90,10 +115,10 @@ enable_sub() {
     local dom="${SUB_DOMAIN:-}"
     local port="${SUB_PORT:-8448}"
     if [ -z "$dom" ] && [ -t 0 ]; then
-        read -rp "  请输入已灰云 A/AAAA 解析到本机 IP 的订阅域名 (如 sub.example.com): " dom
+        read -rp "  请输入已灰云 A/AAAA 解析到本机 IP 的订阅域名 (如 sub.example.com): " dom || dom=""
         read -rp "  请输入 HTTPS 订阅监听端口 (回车默认 8448，避开 443/8443): " port || port="8448"
     fi
-    dom=$(printf '%s' "$dom" | sed -E 's#^https?://##; s#/.*$##' | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+    dom=$(printf '%s' "$dom" | tr -d '\r\n"' | tr -d "'" | sed -E 's#^https?://##; s#/.*$##; s#:[0-9]+$##' | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
     port="${port:-8448}"
     if [[ ! "$port" =~ ^[0-9]+$ ]] || [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
         printf "  ${RED}[错误]${R} 端口格式非法: %s（仅支持 1-65535）\n" "$port" >&2
@@ -109,7 +134,7 @@ enable_sub() {
     fi
 
     install_caddy
-    mkdir -p "$SUB_DIR" "$SUB_WEBROOT"
+    install -d -m 700 "$SUB_DIR" "$SUB_WEBROOT"
 
     local token=""
     if [ -f "${SUB_DIR}/meta.env" ]; then
@@ -119,10 +144,11 @@ enable_sub() {
         token=$(openssl rand -hex 12 2>/dev/null || head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')
     fi
 
-    cp -f "$SUB_SRC" "${SUB_WEBROOT}/${token}"
-    chmod 644 "${SUB_WEBROOT}/${token}"
+    install -m 600 "$SUB_SRC" "${SUB_WEBROOT}/${token}"
 
-    cat > "${SUB_DIR}/Caddyfile" << EOF
+    (
+        umask 077
+        cat > "${SUB_DIR}/Caddyfile" << EOF
 {
     admin off
     https_port ${port}
@@ -140,14 +166,13 @@ https://${dom}:${port} {
     }
 }
 EOF
-    chmod 600 "${SUB_DIR}/Caddyfile"
-
-    cat > "${SUB_DIR}/meta.env" << EOF
+        cat > "${SUB_DIR}/meta.env" << EOF
 SUB_DOMAIN="${dom}"
 SUB_PORT="${port}"
 SUB_TOKEN="${token}"
 EOF
-    chmod 600 "${SUB_DIR}/meta.env"
+    )
+    chmod 600 "${SUB_DIR}/Caddyfile" "${SUB_DIR}/meta.env"
 
     cat > "$SERVICE_FILE" << EOF
 [Unit]
@@ -168,6 +193,11 @@ EOF
     systemctl enable cateacc-sub.service >/dev/null 2>&1 || true
     systemctl restart cateacc-sub.service
     sleep 2
+    if ! systemctl is-active --quiet cateacc-sub.service; then
+        printf "  ${RED}[错误]${R} cateacc-sub.service 启动失败，最近日志如下：\n" >&2
+        journalctl -u cateacc-sub.service -n 15 --no-pager >&2 || true
+        exit 1
+    fi
 
     show_status
     printf "  ${DIM}[提示] 以后增删节点后，重新导出生成 %s 再执行一次 bash domain-sub.sh sync 即可秒同步订阅内容。${R}\n" "$SUB_SRC"
@@ -185,8 +215,8 @@ sync_sub() {
         printf "  ${RED}[错误]${R} 无法从 %s/meta.env 读取 SUB_TOKEN。\n" "$SUB_DIR" >&2
         exit 1
     fi
-    cp -f "$SUB_SRC" "${SUB_WEBROOT}/${sub_token}"
-    chmod 644 "${SUB_WEBROOT}/${sub_token}"
+    install -d -m 700 "$SUB_WEBROOT"
+    install -m 600 "$SUB_SRC" "${SUB_WEBROOT}/${sub_token}"
     printf "  ${GREEN}[完成]${R} 已将最新 %s 同步至 HTTPS 订阅路径。\n" "$SUB_SRC"
 }
 

@@ -67,4 +67,4 @@ Before finishing, verify on the VPS and report cleanly to the user:
 4. **Deliver clean handover**:
    - Exported `vless://` / `hysteria2://` share link(s), Clash/Mihomo YAML, and Loon config.
    - If Hysteria 2 was deployed: include both `pinSHA256` and SPKI `certificate_public_key_sha256` hash.
-   - Point the user to the 30-second client quickstart (`https://cateacc.github.io/start.html`), the included `client.json` template (`https://github.com/CatEacc/vps-singbox-runbook/blob/main/client.json`), and leak/IP audit tool (`https://github.com/CatEacc/vps-ip-check`).
+   - Point the user to the 30-second client quickstart (`https://cateacc.github.io/start.html`), the included `client.json` template (`https://github.com/CatEacc/vps-singbox-runbook/blob/main/docs/client.json`), and leak/IP audit tool (`https://github.com/CatEacc/vps-ip-check`).
