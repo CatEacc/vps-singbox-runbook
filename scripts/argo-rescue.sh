@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # CatEacc Cloudflare Argo 隧道救活被墙机 / 纯内网 NAT 机独立脚本
-# 仓库: https://github.com/CatEacc/vps-linux-tuning
+# 仓库: https://github.com/CatEacc/vps-singbox-runbook
 # 特性:
 #   - 零成本复活被墙 IP / 无公网 IP / 端口受限 NAT 小鸡（出站仅需能连 Cloudflare）
 #   - 支持【临时隧道（免域名，自动分配 trycloudflare.com）】与【固定隧道（绑定自有域名 + Token）】
@@ -49,7 +49,7 @@ install_cloudflared() {
         *) printf "  ${RED}[错误]${R} 暂不支持架构: %s\n" "$arch" >&2; exit 1 ;;
     esac
     printf "  ${SKY}-> 正在下载官方 cloudflared (%s)...${R}\n" "$dl_arch"
-    curl -fsSL -o "${CF_BIN}.new" "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${dl_arch}"
+    curl -fsSL --connect-timeout 15 --max-time 120 -o "${CF_BIN}.new" "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${dl_arch}"
     chmod 755 "${CF_BIN}.new"
     mv -f "${CF_BIN}.new" "$CF_BIN"
     "$CF_BIN" --version | head -n 1
@@ -254,7 +254,7 @@ main() {
 
     echo ""
     printf "  ${CYAN}CatEacc${R} ${DIM}· Cloudflare Argo 隧道救活被墙机 / 纯内网 NAT 机${R}\n"
-    printf "  ${DIM}GitHub: https://github.com/CatEacc/vps-linux-tuning${R}\n"
+    printf "  ${DIM}GitHub: https://github.com/CatEacc/vps-singbox-runbook${R}\n"
     echo "=================================================================="
     printf "  ${GREEN}[1]${R} ${WHITE}启动临时隧道 (trycloudflare.com)${R} ${DIM}· 免域名，30 秒复活被墙 WS/XHTTP 端口${R}\n"
     printf "  ${GREEN}[2]${R} ${WHITE}启动固定隧道 (CF Zero Trust Token)${R} ${DIM}· 绑定自有域名，重启不掉域名${R}\n"

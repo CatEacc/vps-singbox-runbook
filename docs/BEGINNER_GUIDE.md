@@ -17,7 +17,7 @@
 | **root 密码** | `Abc123456!` | `Abc123456!` | 服务器的管理员密码 |
 | **节点端口映射（仅 NAT）** | 不需要 | `公网 30080 -> 内网 80` | NAT 机跑脚本填内网端口，客户端填公网端口 |
 
-![IPv4 NAT 端口映射对应关系图解](docs/images/nat_01_panel.png)
+![IPv4 NAT 端口映射对应关系图解](images/nat_01_panel.png)
 
 ---
 
@@ -59,7 +59,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 > - **有中国大陆回国优化线路的机子**（如 CN2 GIA / 9929 / CMIN2 / 精品日新）：直接选模式 **`[1]` VLESS + REALITY + Vision**，直连延迟最低、跑满带宽、全客户端通吃。
 > - **普通廉价机房（如没有回国优化的美西/欧洲普通线路）**：晚高峰直连 REALITY 容易丢包卡顿，属于机房回国线路本身的问题，建议直接选模式 **`[2]` Cloudflare CDN 优选** 或模式 **`[3]` Hysteria 2**。
 
-![sing-box v1.2.1 一键脚本在 256MB LXC 实机输出](docs/images/sb_01_menu.png)
+![sing-box v1.2.1 一键脚本在 256MB LXC 实机输出](images/sb_01_menu.png)
 
 1. 主菜单输入 **`1`** 回车（选 `VLESS + REALITY + Vision`，**无需买域名**；若无回国优化或 IP 已墙推荐选 `2`）。
 2. 子模式输入 **`1`** 回车（直连/前置节点）。
@@ -77,7 +77,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
 
 部署完成后，终端会打印服务状态、节点链接、Clash YAML 与 `client.json`（实测在 **256MB 内存 LXC 小鸡上仅占 ~29.8 MB 内存**）：
 
-![sing-box 部署完成实机验收输出](docs/images/sb_02_done.png)
+![sing-box 部署完成实机验收输出](images/sb_02_done.png)
 
 > **图中链接为演示假参数（无法连接），请复制你自己终端里打印出来的 `vless://...` 链接。**
 > - **独立 IP 机**：直接复制终端输出的 `vless://...` 链接导入客户端即可起飞。
@@ -92,13 +92,13 @@ bash <(curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/
   2. 导入：复制终端里的 `vless://...` 链接 -> 点一下 v2rayN 窗口按 **`Ctrl + V`** -> 选中新节点按**回车**设为活动服务器。
   3. 开启上网：最下面一栏把 **「系统代理」** 改为 **「自动配置系统代理」**（如果桌面软件/命令行也要走代理，再打开底部 **「启用 Tun」**）。
 
-  ![v2rayN 官方下载版本红框指引](docs/images/guide_dl_v2rayn.png)
+  ![v2rayN 官方下载版本红框指引](images/guide_dl_v2rayn.png)
 
 - **Android 安卓（推荐 v2rayNG）**：
   1. 下载：[v2rayNG 官方 Releases](https://github.com/2dust/v2rayNG/releases) -> 展开 **Assets**，绝大多数安卓手机选 **`v2rayNG_x.x.x_arm64-v8a.apk`**（老机型装不上再选 `universal.apk`）。
   2. 导入并开启：复制链接 -> 点右上角 **`+`** -> 选「从剪贴板导入」-> 点一下新节点选中 -> **点右下角「V」按钮启动**。
 
-  ![v2rayNG 官方下载版本红框指引](docs/images/guide_dl_v2rayng.png)
+  ![v2rayNG 官方下载版本红框指引](images/guide_dl_v2rayng.png)
 
 - **iPhone / iPad（推荐 Shadowrocket 小火箭）**：
   1. App Store 登录**外区 Apple ID** 下载正版 **Shadowrocket**（务必更新到最新版）。

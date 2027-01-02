@@ -288,8 +288,8 @@ setup_reality_self_steal_caddy() {
         export DEBIAN_FRONTEND=noninteractive
         apt-get -o DPkg::Lock::Timeout=60 update -qq >/dev/null 2>&1 || true
         apt-get -o DPkg::Lock::Timeout=60 install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg >/dev/null 2>&1 || true
-        curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-        curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
+        curl -1sLf --connect-timeout 10 --max-time 30 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+        curl -1sLf --connect-timeout 10 --max-time 30 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
         apt-get -o DPkg::Lock::Timeout=60 update -qq >/dev/null 2>&1 || true
         apt-get -o DPkg::Lock::Timeout=60 install -y -qq caddy >/dev/null
     fi
@@ -819,7 +819,7 @@ prompt_relay_target() {
             local remote_out=""
             if command -v sshpass >/dev/null 2>&1; then
                 remote_out=$(SSHPASS="$RES_SSH_PASS" sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -p "$RES_SSH_PORT" "root@${RES_SSH_IP}" \
-                    "curl -fsSL https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox.sh -o /tmp/_res_sb.sh && AUTO_YES=1 SUBMODE=2 RES_WHITELIST_IP='${safe_src_ip}' bash /tmp/_res_sb.sh 1; rm -f /tmp/_res_sb.sh" 2>&1 || true)
+                    "tmp_s=\$(mktemp /tmp/res_sb.XXXXXX.sh) && trap 'rm -f \"\$tmp_s\"' EXIT && curl -fsSL --connect-timeout 15 --max-time 60 https://raw.githubusercontent.com/CatEacc/vps-singbox-runbook/main/singbox.sh -o \"\$tmp_s\" && AUTO_YES=1 SUBMODE=2 RES_WHITELIST_IP='${safe_src_ip}' bash \"\$tmp_s\" 1" 2>&1 || true)
             fi
             unset RES_SSH_PASS SSHPASS
             RES_IP=$(printf "%s\n" "$remote_out" | grep -oE 'SS_IP=[^[:space:]]+' | tail -n 1 | cut -d'=' -f2- || true)
