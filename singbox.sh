@@ -90,7 +90,7 @@ if [ "$(id -u)" != "0" ]; then
     exit 1
 fi
 
-if ! command -v apt-get >/dev/null 2>&1; then
+if [ "${1:-}" != "sni" ] && [ "${1:-}" != "7" ] && ! command -v apt-get >/dev/null 2>&1; then
     echo "[提示] 检测到当前系统不是 Debian / Ubuntu（未找到 apt-get），本脚本目前仅支持 Debian / Ubuntu (systemd)。"
     if [ -f /etc/alpine-release ] || command -v apk >/dev/null 2>&1; then
         echo "  -> 检测到 Alpine Linux，请改用原生支持 Alpine (OpenRC) 的 Xray 纯内核版 pure.sh："

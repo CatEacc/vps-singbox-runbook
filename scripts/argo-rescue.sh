@@ -36,6 +36,13 @@ require_root() {
     fi
 }
 
+require_systemd() {
+    if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /etc/systemd/system ]; then
+        printf "  ${YELLOW}[提示]${R} 未检测到 systemd（如 Alpine OpenRC），本附属脚本目前仅支持 systemd 系统（Debian / Ubuntu）。\n" >&2
+        exit 1
+    fi
+}
+
 install_cloudflared() {
     if [ -x "$CF_BIN" ]; then
         return 0
@@ -74,6 +81,7 @@ read_meta_val() {
 
 start_quick_tunnel() {
     require_root
+    require_systemd
     install_cloudflared
     local target_port="${1:-2053}"
     local target_scheme="${2:-https}"
@@ -133,6 +141,7 @@ EOF
 
 start_fixed_tunnel() {
     require_root
+    require_systemd
     install_cloudflared
     local token="${ARGO_TOKEN:-}"
     local domain="${ARGO_DOMAIN:-}"

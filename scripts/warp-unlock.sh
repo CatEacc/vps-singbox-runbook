@@ -39,6 +39,13 @@ require_root() {
     fi
 }
 
+require_systemd() {
+    if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /etc/systemd/system ]; then
+        printf "  ${YELLOW}[提示]${R} 未检测到 systemd（如 Alpine OpenRC），本附属脚本目前仅支持 systemd 系统（Debian / Ubuntu）。\n" >&2
+        exit 1
+    fi
+}
+
 detect_arch() {
     case "$(uname -m)" in
         x86_64|amd64)  echo "amd64" ;;
@@ -76,6 +83,7 @@ install_bins() {
 
 enable_warp() {
     require_root
+    require_systemd
     install_bins
     mkdir -p "$WARP_DIR"
     chmod 700 "$WARP_DIR"
