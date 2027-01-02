@@ -107,14 +107,14 @@ jobs:
       - name: End-to-end & regression tests (PYEOF + SSRF resolve + Mihomo YAML + dual-stack EOF + IPv6-only + NFTPY)
         run: |
           python3 - << 'PY'
-          import base64, gzip, json, re, subprocess, yaml
+          import base64, gzip, json, os, re, subprocess, yaml
 
           special_name = 'VIP"Node\\1'
           proxy_line = f'- {{name: {json.dumps(special_name, ensure_ascii=False)}, type: vless, server: "203.0.113.20", port: 443, uuid: "00000000-0000-0000-0000-000000000001", udp: true, tls: true}}'
           src = open("singbox.sh", encoding="utf-8").read()
           fn_src = src.split("\nexport PYTHONUTF8=1", 1)[0]
-          cmd = fn_src + "\nR=''; GREEN=''; DIM=''; YELLOW=''; WHITE=''; emit_mihomo_base_yaml 'ci-sb-test.yaml' " + repr(proxy_line)
-          out = subprocess.check_output(["bash", "-c", cmd], text=True)
+          cmd = fn_src + '\nR=""; GREEN=""; DIM=""; YELLOW=""; WHITE=""; emit_mihomo_base_yaml "ci-sb-test.yaml" "$PROXY_LINE"'
+          out = subprocess.check_output(["bash", "-c", cmd], env={**os.environ, "PROXY_LINE": proxy_line}, text=True)
           m = re.search(r"FromBase64String\('([^']+)'\)", out)
           assert m, f"singbox.sh: missing base64 gzip output:\n{out}"
           raw_yaml = gzip.decompress(base64.b64decode(m.group(1))).decode("utf-8")
@@ -217,6 +217,6 @@ jobs:
           # Dual-stack non-interactive </dev/null Mode 5 export test (must output all users + [Loon] without read EOF crash)
           EXP_OUT="$(sudo SERVER_IP=203.0.113.20 SERVER_IPV6=2001:db8::20 bash singbox.sh 5 </dev/null)"
           for expected in "VIP|SB-u1" 'VIP|SB-u"2\z' "VIP|SB-direct_u3" "[Loon]"; do
-            echo "$EXP_OUT" | grep -Fq "$expected"
+            printf '%s\n' "$EXP_OUT" | grep -Fq -- "$expected"
           done
           echo "sing-box PYEOF + SSRF resolve + Mihomo YAML + dual-stack EOF Mode 5 + IPv6-only + NFTPY tests OK"

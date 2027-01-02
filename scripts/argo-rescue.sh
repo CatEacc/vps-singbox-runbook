@@ -22,7 +22,9 @@ SERVICE_FILE="/etc/systemd/system/cateacc-argo.service"
 LOG_FILE="/var/log/cateacc-argo.log"
 SCRIPT_TMPDIR=""
 cleanup_tmp() {
-    [ -n "${SCRIPT_TMPDIR:-}" ] && rm -rf "$SCRIPT_TMPDIR"
+    if [ -n "${SCRIPT_TMPDIR:-}" ]; then
+        rm -rf "$SCRIPT_TMPDIR"
+    fi
 }
 trap cleanup_tmp EXIT
 

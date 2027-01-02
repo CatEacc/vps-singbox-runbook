@@ -21,7 +21,9 @@ SERVICE_FILE="/etc/systemd/system/cateacc-warp.service"
 SOCKS_PORT="${WARP_PORT:-40000}"
 SCRIPT_TMPDIR=""
 cleanup_tmp() {
-    [ -n "${SCRIPT_TMPDIR:-}" ] && rm -rf "$SCRIPT_TMPDIR"
+    if [ -n "${SCRIPT_TMPDIR:-}" ]; then
+        rm -rf "$SCRIPT_TMPDIR"
+    fi
 }
 trap cleanup_tmp EXIT
 

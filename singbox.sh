@@ -90,7 +90,12 @@ if [ "$_IS_RO_SNI" != "1" ]; then
     SCRIPT_TMPDIR=$(mktemp -d /tmp/sb-runbook.XXXXXX)
     SB_RESULT_FILE="${SCRIPT_TMPDIR}/sb_result.txt"
 fi
-trap '[ -n "${SCRIPT_TMPDIR:-}" ] && rm -rf "$SCRIPT_TMPDIR"' EXIT
+cleanup_on_exit() {
+    if [ -n "${SCRIPT_TMPDIR:-}" ]; then
+        rm -rf "$SCRIPT_TMPDIR"
+    fi
+}
+trap cleanup_on_exit EXIT
 
 SB_VERSION="1.14.13"
 SB_SHA256_AMD64="330664c1c5e10594ca2800a92365459afff3edaf1fae23d8231704f9c136bdb6"
