@@ -35,6 +35,13 @@ require_root() {
     fi
 }
 
+require_systemd() {
+    if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /etc/systemd/system ]; then
+        printf "  ${YELLOW}[提示]${R} 未检测到 systemd（如 Alpine OpenRC），本附属脚本目前仅支持 systemd 系统（Debian / Ubuntu）。\n" >&2
+        exit 1
+    fi
+}
+
 install_caddy() {
     if [ -x "$CADDY_BIN" ]; then
         return 0
@@ -73,6 +80,7 @@ read_meta_val() {
 
 enable_sub() {
     require_root
+    require_systemd
     if [ ! -s "$SUB_SRC" ]; then
         printf "  ${YELLOW}[提示]${R} 未检测到订阅源文件 %s。\n" "$SUB_SRC"
         printf "         请先运行一次节点导出（pure.sh 选 [4] 或 singbox.sh 选 [5]，可传 NODE_HOST=你的域名）自动生成该文件。\n"
