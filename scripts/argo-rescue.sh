@@ -20,6 +20,13 @@ CF_BIN="/usr/local/bin/cloudflared"
 ARGO_DIR="/etc/cateacc-argo"
 SERVICE_FILE="/etc/systemd/system/cateacc-argo.service"
 LOG_FILE="/var/log/cateacc-argo.log"
+SCRIPT_TMPDIR=""
+cleanup_tmp() {
+    if [ -n "${SCRIPT_TMPDIR:-}" ]; then
+        rm -rf "$SCRIPT_TMPDIR"
+    fi
+}
+trap cleanup_tmp EXIT
 
 if [ -t 1 ]; then
     R=$'\033[0m'; WHITE=$'\033[1;37m'; DIM=$'\033[2;37m'
@@ -37,17 +44,80 @@ require_root() {
 }
 
 require_systemd() {
-    if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /etc/systemd/system ]; then
-        printf "  ${YELLOW}[提示]${R} 未检测到 systemd（如 Alpine OpenRC），本附属脚本目前仅支持 systemd 系统（Debian / Ubuntu）。\n" >&2
+    if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /run/systemd/system ]; then
+        printf "  ${YELLOW}[提示]${R} 未检测到运行中的 systemd（如 Alpine OpenRC 或纯容器），本附属脚本目前仅支持 systemd 系统（Debian / Ubuntu）。\n" >&2
         exit 1
     fi
+}
+
+clean_domain() {
+    printf '%s' "${1:-}" | tr -d '\r\n"' | tr -d "'" | sed -E 's#^https?://##; s#/.*$##; s#:[0-9]+$##' | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]'
+}
+
+verify_sha256_file() {
+    local file="$1" expected="$2" actual=""
+    expected=$(printf '%s' "$expected" | tr '[:upper:]' '[:lower:]' | sed 's/^sha256://' | tr -d '[:space:]')
+    if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+        printf "  ${RED}[错误]${R} 未获取到合法的官方 SHA256 校验值 (%s)，已拒绝安装。\n" "${expected:-empty}" >&2
+        exit 1
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual=$(sha256sum "$file" | awk '{print tolower($1)}')
+    elif command -v python3 >/dev/null 2>&1; then
+        actual=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest().lower())' "$file")
+    else
+        printf "  ${RED}[错误]${R} 系统缺少 sha256sum 与 python3，无法校验二进制完整性，已中止安装。\n" >&2
+        exit 1
+    fi
+    if [ "$actual" != "$expected" ]; then
+        printf "  ${RED}[错误]${R} SHA256 校验失败！期望: %s，实际: %s\n" "$expected" "$actual" >&2
+        exit 1
+    fi
+}
+
+fetch_gh_asset_url_and_sha() {
+    local repo="$1" asset="$2" json_out=""
+    json_out=$(curl -fsSm 10 "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null || true)
+    [ -n "$json_out" ] || return 1
+    if command -v python3 >/dev/null 2>&1; then
+        ASSET_WANT="$asset" python3 -c '
+import json, os, sys
+data = json.load(sys.stdin)
+want = os.environ["ASSET_WANT"]
+for a in data.get("assets", []):
+    if a.get("name") == want:
+        url = a.get("browser_download_url", "")
+        dig = (a.get("digest") or "").lower().replace("sha256:", "").strip()
+        if url and len(dig) == 64:
+            print(f"{url}|{dig}")
+            sys.exit(0)
+sys.exit(1)
+' <<< "$json_out" 2>/dev/null && return 0
+    fi
+    printf '%s\n' "$json_out" | tr '{}\n' '\n\n ' | awk -v want="$asset" '
+    $0 ~ "\"name\"[[:space:]]*:[[:space:]]*\"" want "\"" {
+        url=""; dig=""
+        if (match($0, /"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]+"/)) {
+            s = substr($0, RSTART, RLENGTH)
+            sub(/^.*"browser_download_url"[[:space:]]*:[[:space:]]*"/, "", s)
+            sub(/"$/, "", s)
+            url = s
+        }
+        if (match($0, /"digest"[[:space:]]*:[[:space:]]*"sha256:[0-9a-fA-F]{64}"/)) {
+            s = substr($0, RSTART, RLENGTH)
+            sub(/^.*sha256:/, "", s)
+            sub(/"$/, "", s)
+            dig = tolower(s)
+        }
+        if (url != "" && dig != "") { print url "|" dig; exit 0 }
+    }' | grep -E '\|[0-9a-f]{64}$' | head -n 1
 }
 
 install_cloudflared() {
     if [ -x "$CF_BIN" ]; then
         return 0
     fi
-    local arch dl_arch
+    local arch dl_arch asset_name meta_pair dl_url expected_sha tmp_bin
     arch=$(uname -m)
     case "$arch" in
         x86_64|amd64)  dl_arch="amd64" ;;
@@ -55,21 +125,40 @@ install_cloudflared() {
         armv7l)        dl_arch="arm" ;;
         *) printf "  ${RED}[错误]${R} 暂不支持架构: %s\n" "$arch" >&2; exit 1 ;;
     esac
-    printf "  ${SKY}-> 正在下载官方 cloudflared (%s)...${R}\n" "$dl_arch"
-    curl -fsSL --connect-timeout 15 --max-time 120 -o "${CF_BIN}.new" "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${dl_arch}"
-    chmod 755 "${CF_BIN}.new"
+    asset_name="cloudflared-linux-${dl_arch}"
+    printf "  ${SKY}-> 正在下载并校验官方 cloudflared (%s)...${R}\n" "$dl_arch"
+    meta_pair=$(fetch_gh_asset_url_and_sha "cloudflare/cloudflared" "$asset_name" || true)
+    if [ -n "$meta_pair" ]; then
+        dl_url="${meta_pair%%|*}"
+        expected_sha="${meta_pair##*|}"
+    else
+        dl_url="https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/${asset_name}"
+        case "$dl_arch" in
+            amd64) expected_sha="758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2" ;;
+            arm64) expected_sha="4dcab96c353485a9b7f3919c2762f2875560553469460c821a696b6f16e2d947" ;;
+            arm)   expected_sha="e175a36a85d351d0eb2078bd1f7b7b1ce65330644ab85ce30849244f4eb60010" ;;
+        esac
+    fi
+    [ -n "${SCRIPT_TMPDIR:-}" ] || SCRIPT_TMPDIR=$(mktemp -d /tmp/cateacc-argo.XXXXXX)
+    tmp_bin="${SCRIPT_TMPDIR}/${asset_name}"
+    curl -fsSL --connect-timeout 15 --max-time 120 -o "$tmp_bin" "$dl_url"
+    verify_sha256_file "$tmp_bin" "$expected_sha"
+    install -m 755 "$tmp_bin" "${CF_BIN}.new"
     mv -f "${CF_BIN}.new" "$CF_BIN"
-    "$CF_BIN" --version | head -n 1
+    "$CF_BIN" --version | head -n 1 || true
 }
 
 write_info() {
-    mkdir -p "$ARGO_DIR"
-    cat > "${ARGO_DIR}/meta.env" << EOF
+    install -d -m 700 "$ARGO_DIR"
+    (
+        umask 077
+        cat > "${ARGO_DIR}/meta.env" << EOF
 ARGO_MODE=$1
 ARGO_PORT=$2
 ARGO_DOMAIN=$3
 ARGO_SCHEME=$4
 EOF
+    )
     chmod 600 "${ARGO_DIR}/meta.env"
 }
 
@@ -100,7 +189,7 @@ start_quick_tunnel() {
 
     systemctl stop cateacc-argo.service 2>/dev/null || true
     rm -f "$LOG_FILE"
-    touch "$LOG_FILE"
+    install -m 600 /dev/null "$LOG_FILE"
 
     cat > "$SERVICE_FILE" << EOF
 [Unit]
@@ -119,6 +208,12 @@ WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
     systemctl enable --now cateacc-argo.service
+    sleep 2
+    if ! systemctl is-active --quiet cateacc-argo.service; then
+        printf "  ${RED}[错误]${R} cateacc-argo.service 启动失败，最近日志如下：\n" >&2
+        journalctl -u cateacc-argo.service -n 15 --no-pager >&2 || true
+        exit 1
+    fi
 
     printf "  ${SKY}-> 正在等待 Cloudflare 分配临时隧道域名 (最多 15 秒)...${R}\n"
     local domain="" i
@@ -146,8 +241,11 @@ start_fixed_tunnel() {
     local token="${ARGO_TOKEN:-}"
     local domain="${ARGO_DOMAIN:-}"
     if [ -z "$token" ] && [ -t 0 ]; then
-        read -rp "  请输入 Cloudflare Zero Trust 固定隧道 Token (eyJ...): " token
+        read -rp "  请输入 Cloudflare Zero Trust 固定隧道 Token (eyJ...): " token || token=""
     fi
+    # 剥离用户从 CF 后台整行复制时误带的 sudo cloudflared service install / --token 前缀与引号
+    token=$(printf '%s' "$token" | tr -d '\r\n"' | tr -d "'" | sed -E 's/^.*service[[:space:]]+install[[:space:]]+//; s/^.*--token[=[:space:]]+//; s/^[[:space:]]+//; s/[[:space:]]+$//')
+    token="${token##* }"
     token=$(printf '%s' "$token" | tr -d '[:space:]')
     if [ -z "$token" ] || [[ ! "$token" =~ ^[A-Za-z0-9._=+/-]+$ ]]; then
         printf "  ${RED}[错误]${R} ARGO_TOKEN 缺失或格式非法，请传入合法的 Cloudflare Tunnel Token。\n" >&2
@@ -156,10 +254,14 @@ start_fixed_tunnel() {
     if [ -z "$domain" ] && [ -t 0 ]; then
         read -rp "  请输入你在 CF 后台绑定的隧道域名 (可选，仅用于备忘展示): " domain || true
     fi
-    domain=$(printf '%s' "$domain" | tr -d '[:space:]')
+    domain=$(clean_domain "$domain")
+    if [ -n "$domain" ] && [[ ! "$domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]]; then
+        printf "  ${RED}[错误]${R} 绑定域名格式非法: %s\n" "$domain" >&2
+        exit 1
+    fi
 
     systemctl stop cateacc-argo.service 2>/dev/null || true
-    mkdir -p "$ARGO_DIR"
+    install -d -m 700 "$ARGO_DIR"
     (umask 077; printf 'TUNNEL_TOKEN=%s\n' "$token" > "${ARGO_DIR}/token.env")
     chmod 600 "${ARGO_DIR}/token.env"
 
@@ -181,9 +283,14 @@ WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
     systemctl enable --now cateacc-argo.service
+    sleep 2
+    if ! systemctl is-active --quiet cateacc-argo.service; then
+        printf "  ${RED}[错误]${R} cateacc-argo.service 启动失败（请检查 Token 是否完整有效），最近日志如下：\n" >&2
+        journalctl -u cateacc-argo.service -n 15 --no-pager >&2 || true
+        exit 1
+    fi
     write_info "fixed" "panel-managed" "${domain:-configured-in-cf-dashboard}" "cf-managed"
     printf "  ${GREEN}[成功]${R} Argo 固定隧道已启动并设为开机自启。\n"
-    # 用 if 而不是 `[ ] && printf`：域名留空时后者让函数返回 1，在 set -e 下整个脚本以失败退出
     if [ -n "$domain" ]; then
         printf "  ${CYAN}绑定域名:${R} ${WHITE}%s${R}\n" "$domain"
     fi
