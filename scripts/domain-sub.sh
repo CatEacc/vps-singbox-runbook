@@ -55,9 +55,20 @@ install_caddy() {
     c_ver="${c_tag#v}"
     dl_dir=$(mktemp -d /tmp/cateacc-caddy.XXXXXX)
     trap 'rm -rf "${dl_dir:-}"' RETURN
-    curl -fsSL -o "${dl_dir}/caddy.tar.gz" "https://github.com/caddyserver/caddy/releases/download/${c_tag}/caddy_${c_ver}_linux_${arch}.tar.gz"
-    tar -xzf "${dl_dir}/caddy.tar.gz" -C "$dl_dir"
+    local c_tar="caddy_${c_ver}_linux_${arch}.tar.gz"
+    curl -fsSL --connect-timeout 15 --max-time 120 -o "${dl_dir}/${c_tar}" "https://github.com/caddyserver/caddy/releases/download/${c_tag}/${c_tar}"
+    if command -v sha256sum >/dev/null 2>&1; then
+        curl -fsSL --connect-timeout 10 --max-time 30 -o "${dl_dir}/checksums.txt" "https://github.com/caddyserver/caddy/releases/download/${c_tag}/caddy_${c_ver}_checksums.txt"
+        (cd "$dl_dir" && grep -E "[[:space:]]${c_tar}$" checksums.txt | sha256sum -c - >/dev/null)
+    fi
+    tar -xzf "${dl_dir}/${c_tar}" -C "$dl_dir"
     install -m 755 "${dl_dir}/caddy" "${CADDY_BIN}.new" && mv -f "${CADDY_BIN}.new" "$CADDY_BIN"
+}
+
+read_meta_val() {
+    local key="$1"
+    [ -f "${SUB_DIR}/meta.env" ] || return 0
+    awk -F= -v k="$key" '$1 == k {sub(/^[^=]*=/, ""); gsub(/^"|"$/, ""); print; exit}' "${SUB_DIR}/meta.env"
 }
 
 enable_sub() {
@@ -94,9 +105,7 @@ enable_sub() {
 
     local token=""
     if [ -f "${SUB_DIR}/meta.env" ]; then
-        # shellcheck disable=SC1090
-        source "${SUB_DIR}/meta.env" || true
-        token="${SUB_TOKEN:-}"
+        token=$(read_meta_val "SUB_TOKEN")
     fi
     if [ -z "$token" ]; then
         token=$(openssl rand -hex 12 2>/dev/null || head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')
@@ -162,10 +171,14 @@ sync_sub() {
         printf "  ${RED}[错误]${R} 请先完成初始化并确认 %s 存在。\n" "$SUB_SRC" >&2
         exit 1
     fi
-    # shellcheck disable=SC1090
-    source "${SUB_DIR}/meta.env"
-    cp -f "$SUB_SRC" "${SUB_WEBROOT}/${SUB_TOKEN}"
-    chmod 644 "${SUB_WEBROOT}/${SUB_TOKEN}"
+    local sub_token
+    sub_token=$(read_meta_val "SUB_TOKEN")
+    if [ -z "$sub_token" ]; then
+        printf "  ${RED}[错误]${R} 无法从 %s/meta.env 读取 SUB_TOKEN。\n" "$SUB_DIR" >&2
+        exit 1
+    fi
+    cp -f "$SUB_SRC" "${SUB_WEBROOT}/${sub_token}"
+    chmod 644 "${SUB_WEBROOT}/${sub_token}"
     printf "  ${GREEN}[完成]${R} 已将最新 %s 同步至 HTTPS 订阅路径。\n" "$SUB_SRC"
 }
 
@@ -179,9 +192,11 @@ show_status() {
         printf "  服务状态 : ${YELLOW}未运行${R}\n"
     fi
     if [ -f "${SUB_DIR}/meta.env" ]; then
-        # shellcheck disable=SC1090
-        source "${SUB_DIR}/meta.env"
-        printf "  订阅地址 : ${CYAN}https://%s:%s/%s${R}\n" "${SUB_DOMAIN:-}" "${SUB_PORT:-8448}" "${SUB_TOKEN:-}"
+        local sub_dom sub_port sub_token
+        sub_dom=$(read_meta_val "SUB_DOMAIN")
+        sub_port=$(read_meta_val "SUB_PORT")
+        sub_token=$(read_meta_val "SUB_TOKEN")
+        printf "  订阅地址 : ${CYAN}https://%s:%s/%s${R}\n" "${sub_dom:-}" "${sub_port:-8448}" "${sub_token:-}"
         printf "  安全提示 : ${DIM}随机 24 位路径 + 其余路径全返 404；首次签发 ACME 证书需保证 TCP 80 空闲且域名灰云解析到本机。${R}\n"
     fi
     echo "=================================================================="

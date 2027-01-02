@@ -53,12 +53,13 @@ install_bins() {
     dl_dir=$(mktemp -d /tmp/cateacc-warp.XXXXXX)
     trap 'rm -rf "${dl_dir:-}"' RETURN
     mkdir -p "$WARP_DIR"
+    chmod 700 "$WARP_DIR"
 
     if [ ! -x "$WP_BIN" ]; then
         printf "  ${SKY}-> 正在下载官方 wireproxy (%s)...${R}\n" "$arch"
         local wp_tag
         wp_tag=$(curl -fsSm 10 https://api.github.com/repos/whyvl/wireproxy/releases/latest | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | cut -d'"' -f4 || echo "v1.0.9")
-        curl -fsSL -o "${dl_dir}/wp.tar.gz" "https://github.com/whyvl/wireproxy/releases/download/${wp_tag}/wireproxy_linux_${arch}.tar.gz"
+        curl -fsSL --connect-timeout 15 --max-time 120 -o "${dl_dir}/wp.tar.gz" "https://github.com/whyvl/wireproxy/releases/download/${wp_tag}/wireproxy_linux_${arch}.tar.gz"
         tar -xzf "${dl_dir}/wp.tar.gz" -C "$dl_dir"
         install -m 755 "${dl_dir}/wireproxy" "${WP_BIN}.new" && mv -f "${WP_BIN}.new" "$WP_BIN"
     fi
@@ -68,7 +69,7 @@ install_bins() {
         local wgcf_tag
         wgcf_tag=$(curl -fsSm 10 https://api.github.com/repos/ViRb3/wgcf/releases/latest | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | cut -d'"' -f4 || echo "v2.2.22")
         local wgcf_ver="${wgcf_tag#v}"
-        curl -fsSL -o "${WGCF_BIN}.new" "https://github.com/ViRb3/wgcf/releases/download/${wgcf_tag}/wgcf_${wgcf_ver}_linux_${arch}"
+        curl -fsSL --connect-timeout 15 --max-time 120 -o "${WGCF_BIN}.new" "https://github.com/ViRb3/wgcf/releases/download/${wgcf_tag}/wgcf_${wgcf_ver}_linux_${arch}"
         chmod 755 "${WGCF_BIN}.new" && mv -f "${WGCF_BIN}.new" "$WGCF_BIN"
     fi
 }
@@ -77,6 +78,7 @@ enable_warp() {
     require_root
     install_bins
     mkdir -p "$WARP_DIR"
+    chmod 700 "$WARP_DIR"
     cd "$WARP_DIR"
 
     if [ ! -f "${WARP_DIR}/wgcf-profile.conf" ]; then
@@ -84,6 +86,7 @@ enable_warp() {
         "$WGCF_BIN" register --accept-tos >/dev/null
         "$WGCF_BIN" generate >/dev/null
     fi
+    chmod 600 "${WARP_DIR}/wgcf-account.toml" "${WARP_DIR}/wgcf-profile.conf" 2>/dev/null || true
 
     # 转换为 wireproxy 配置，仅监听 127.0.0.1:${SOCKS_PORT}，绝不触碰宿主机路由表
     python3 - << PY
